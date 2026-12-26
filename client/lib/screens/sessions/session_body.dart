@@ -43,6 +43,7 @@ class SessionBodyPage extends ConsumerWidget {
                     key: ValueKey(sessionController.sqlEditorController),
                     codeController: sessionController.sqlEditorController,
                     scrollController: sessionController.sqlEditorScrollController,
+                    horizontalScrollController: sessionController.sqlEditorHorizontalScrollController,
                   ),
                 ),
               ),

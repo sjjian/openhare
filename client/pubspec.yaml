@@ -48,7 +48,7 @@ dependencies:
   re_highlight: ^0.0.3
   collection: ^1.19.1
   sql_editor:
-    path:  ../pkg/sql-editor/
+    path: ../pkg/sql_editor/
   sql_parser:
     path: ../pkg/sql_parser/
   sql_complete:

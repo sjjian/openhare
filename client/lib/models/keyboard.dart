@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show SingleActivator;
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:sql_editor/sql_editor.dart';
 
 part 'keyboard.freezed.dart';
 part 'keyboard.g.dart';
@@ -13,7 +14,7 @@ enum KeyboardShortcut {
   sqlExecuteAdd,
   sqlExplain,
   sqlExport,
-  // 以下与 pkg/sql-editor CodeShortcutType 对应（仅含组合键；单键如方向键/Tab/Enter 等不纳入）
+  // 以下对应 pkg/sql_editor 的 SqlEditorShortcut（仅含组合键；单键如方向键/Tab/Enter 等不纳入）
   sqlEditorSelectAll,
   sqlEditorCut,
   sqlEditorCopy,
@@ -70,7 +71,7 @@ const canUpdateShortcutKinds = <KeyboardShortcut>{
 List<KeyboardShortcut> get sqlEditorBuiltinShortcutKinds =>
     KeyboardShortcut.values.where((k) => !canUpdateShortcutKinds.contains(k)).toList(growable: false);
 
-/// 已登记默认键位、客户端/sql-editor 侧尚未完整接入（设置弹窗中灰色展示，仍参与冲突检测）。
+/// 已登记默认键位、客户端/sql_editor 侧尚未完整接入（设置弹窗中灰色展示，仍参与冲突检测）。
 const sqlEditorShortcutKindsNotYetImplemented = <KeyboardShortcut>{
   KeyboardShortcut.sqlEditorFind,
   KeyboardShortcut.sqlEditorFindToggleMatchCase,
@@ -96,53 +97,6 @@ final _keyboardShortcutDefaultsMacOS = <KeyboardShortcut, ShortcutModel>{
   KeyboardShortcut.sqlExecuteAdd: _shortcut(LogicalKeyboardKey.digit2, meta: true),
   KeyboardShortcut.sqlExplain: _shortcut(LogicalKeyboardKey.digit3, meta: true),
   KeyboardShortcut.sqlExport: _shortcut(LogicalKeyboardKey.digit4, meta: true),
-  KeyboardShortcut.sqlEditorSelectAll: _shortcut(LogicalKeyboardKey.keyA, meta: true),
-  KeyboardShortcut.sqlEditorCut: _shortcut(LogicalKeyboardKey.keyX, meta: true),
-  KeyboardShortcut.sqlEditorCopy: _shortcut(LogicalKeyboardKey.keyC, meta: true),
-  KeyboardShortcut.sqlEditorPaste: _shortcut(LogicalKeyboardKey.keyV, meta: true),
-  KeyboardShortcut.sqlEditorUndo: _shortcut(LogicalKeyboardKey.keyZ, meta: true),
-  KeyboardShortcut.sqlEditorRedo: _shortcut(LogicalKeyboardKey.keyZ, meta: true, shift: true),
-  KeyboardShortcut.sqlEditorLineSelect: _shortcut(LogicalKeyboardKey.keyL, meta: true),
-  KeyboardShortcut.sqlEditorLineDelete: _shortcut(LogicalKeyboardKey.keyD, meta: true),
-  KeyboardShortcut.sqlEditorLineDeleteForward: _shortcut(LogicalKeyboardKey.delete, meta: true),
-  KeyboardShortcut.sqlEditorLineDeleteBackward: _shortcut(LogicalKeyboardKey.backspace, meta: true),
-  KeyboardShortcut.sqlEditorLineMoveUp: _shortcut(LogicalKeyboardKey.arrowUp, alt: true),
-  KeyboardShortcut.sqlEditorLineMoveDown: _shortcut(LogicalKeyboardKey.arrowDown, alt: true),
-  KeyboardShortcut.sqlEditorCursorMoveLineStart: _shortcut(LogicalKeyboardKey.arrowLeft, meta: true),
-  KeyboardShortcut.sqlEditorCursorMoveLineEnd: _shortcut(LogicalKeyboardKey.arrowRight, meta: true),
-  KeyboardShortcut.sqlEditorCursorMovePageStart: _shortcut(LogicalKeyboardKey.arrowUp, meta: true),
-  KeyboardShortcut.sqlEditorCursorMovePageEnd: _shortcut(LogicalKeyboardKey.arrowDown, meta: true),
-  KeyboardShortcut.sqlEditorCursorMoveWordBoundaryForward: _shortcut(LogicalKeyboardKey.arrowRight, alt: true),
-  KeyboardShortcut.sqlEditorCursorMoveWordBoundaryBackward: _shortcut(LogicalKeyboardKey.arrowLeft, alt: true),
-  KeyboardShortcut.sqlEditorSelectionExtendUp: _shortcut(LogicalKeyboardKey.arrowUp, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendDown: _shortcut(LogicalKeyboardKey.arrowDown, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendForward: _shortcut(LogicalKeyboardKey.arrowRight, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendBackward: _shortcut(LogicalKeyboardKey.arrowLeft, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendLineStart: _shortcut(LogicalKeyboardKey.arrowLeft, meta: true, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendLineEnd: _shortcut(LogicalKeyboardKey.arrowRight, meta: true, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendPageStart: _shortcut(LogicalKeyboardKey.arrowUp, meta: true, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendPageEnd: _shortcut(LogicalKeyboardKey.arrowDown, meta: true, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendWordBoundaryForward: _shortcut(
-    LogicalKeyboardKey.arrowLeft,
-    alt: true,
-    shift: true,
-  ),
-  KeyboardShortcut.sqlEditorSelectionExtendWordBoundaryBackward: _shortcut(
-    LogicalKeyboardKey.arrowRight,
-    alt: true,
-    shift: true,
-  ),
-  KeyboardShortcut.sqlEditorWordDeleteForward: _shortcut(LogicalKeyboardKey.delete, alt: true),
-  KeyboardShortcut.sqlEditorWordDeleteBackward: _shortcut(LogicalKeyboardKey.backspace, alt: true),
-  KeyboardShortcut.sqlEditorOutdent: _shortcut(LogicalKeyboardKey.tab, shift: true),
-  KeyboardShortcut.sqlEditorTransposeCharacters: _shortcut(LogicalKeyboardKey.keyT, control: true),
-  KeyboardShortcut.sqlEditorSingleLineComment: _shortcut(LogicalKeyboardKey.slash, meta: true),
-  KeyboardShortcut.sqlEditorMultiLineComment: _shortcut(LogicalKeyboardKey.slash, meta: true, shift: true),
-  KeyboardShortcut.sqlEditorFind: _shortcut(LogicalKeyboardKey.keyF, meta: true),
-  KeyboardShortcut.sqlEditorFindToggleMatchCase: _shortcut(LogicalKeyboardKey.keyC, meta: true, alt: true),
-  KeyboardShortcut.sqlEditorFindToggleRegex: _shortcut(LogicalKeyboardKey.keyR, meta: true, alt: true),
-  KeyboardShortcut.sqlEditorReplace: _shortcut(LogicalKeyboardKey.keyF, meta: true, alt: true),
-  KeyboardShortcut.sqlEditorSave: _shortcut(LogicalKeyboardKey.keyS, meta: true),
 };
 
 final _keyboardShortcutDefaultsWinLinux = <KeyboardShortcut, ShortcutModel>{
@@ -150,53 +104,6 @@ final _keyboardShortcutDefaultsWinLinux = <KeyboardShortcut, ShortcutModel>{
   KeyboardShortcut.sqlExecuteAdd: _shortcut(LogicalKeyboardKey.digit2, control: true),
   KeyboardShortcut.sqlExplain: _shortcut(LogicalKeyboardKey.digit3, control: true),
   KeyboardShortcut.sqlExport: _shortcut(LogicalKeyboardKey.digit4, control: true),
-  KeyboardShortcut.sqlEditorSelectAll: _shortcut(LogicalKeyboardKey.keyA, control: true),
-  KeyboardShortcut.sqlEditorCut: _shortcut(LogicalKeyboardKey.keyX, control: true),
-  KeyboardShortcut.sqlEditorCopy: _shortcut(LogicalKeyboardKey.keyC, control: true),
-  KeyboardShortcut.sqlEditorPaste: _shortcut(LogicalKeyboardKey.keyV, control: true),
-  KeyboardShortcut.sqlEditorUndo: _shortcut(LogicalKeyboardKey.keyZ, control: true),
-  KeyboardShortcut.sqlEditorRedo: _shortcut(LogicalKeyboardKey.keyZ, control: true, shift: true),
-  KeyboardShortcut.sqlEditorLineSelect: _shortcut(LogicalKeyboardKey.keyL, control: true),
-  KeyboardShortcut.sqlEditorLineDelete: _shortcut(LogicalKeyboardKey.keyD, control: true),
-  KeyboardShortcut.sqlEditorLineDeleteForward: _shortcut(LogicalKeyboardKey.delete, control: true),
-  KeyboardShortcut.sqlEditorLineDeleteBackward: _shortcut(LogicalKeyboardKey.backspace, control: true),
-  KeyboardShortcut.sqlEditorLineMoveUp: _shortcut(LogicalKeyboardKey.arrowUp, alt: true),
-  KeyboardShortcut.sqlEditorLineMoveDown: _shortcut(LogicalKeyboardKey.arrowDown, alt: true),
-  KeyboardShortcut.sqlEditorCursorMoveLineStart: _shortcut(LogicalKeyboardKey.arrowLeft, control: true),
-  KeyboardShortcut.sqlEditorCursorMoveLineEnd: _shortcut(LogicalKeyboardKey.arrowRight, control: true),
-  KeyboardShortcut.sqlEditorCursorMovePageStart: _shortcut(LogicalKeyboardKey.arrowUp, control: true),
-  KeyboardShortcut.sqlEditorCursorMovePageEnd: _shortcut(LogicalKeyboardKey.arrowDown, control: true),
-  KeyboardShortcut.sqlEditorCursorMoveWordBoundaryForward: _shortcut(LogicalKeyboardKey.arrowRight, alt: true),
-  KeyboardShortcut.sqlEditorCursorMoveWordBoundaryBackward: _shortcut(LogicalKeyboardKey.arrowLeft, alt: true),
-  KeyboardShortcut.sqlEditorSelectionExtendUp: _shortcut(LogicalKeyboardKey.arrowUp, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendDown: _shortcut(LogicalKeyboardKey.arrowDown, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendForward: _shortcut(LogicalKeyboardKey.arrowRight, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendBackward: _shortcut(LogicalKeyboardKey.arrowLeft, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendLineStart: _shortcut(LogicalKeyboardKey.home, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendLineEnd: _shortcut(LogicalKeyboardKey.end, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendPageStart: _shortcut(LogicalKeyboardKey.home, control: true, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendPageEnd: _shortcut(LogicalKeyboardKey.end, control: true, shift: true),
-  KeyboardShortcut.sqlEditorSelectionExtendWordBoundaryForward: _shortcut(
-    LogicalKeyboardKey.arrowLeft,
-    alt: true,
-    shift: true,
-  ),
-  KeyboardShortcut.sqlEditorSelectionExtendWordBoundaryBackward: _shortcut(
-    LogicalKeyboardKey.arrowRight,
-    alt: true,
-    shift: true,
-  ),
-  KeyboardShortcut.sqlEditorWordDeleteForward: _shortcut(LogicalKeyboardKey.delete, alt: true),
-  KeyboardShortcut.sqlEditorWordDeleteBackward: _shortcut(LogicalKeyboardKey.backspace, alt: true),
-  KeyboardShortcut.sqlEditorOutdent: _shortcut(LogicalKeyboardKey.tab, shift: true),
-  KeyboardShortcut.sqlEditorTransposeCharacters: _shortcut(LogicalKeyboardKey.keyT, control: true),
-  KeyboardShortcut.sqlEditorSingleLineComment: _shortcut(LogicalKeyboardKey.slash, control: true),
-  KeyboardShortcut.sqlEditorMultiLineComment: _shortcut(LogicalKeyboardKey.slash, control: true, shift: true),
-  KeyboardShortcut.sqlEditorFind: _shortcut(LogicalKeyboardKey.keyF, control: true),
-  KeyboardShortcut.sqlEditorFindToggleMatchCase: _shortcut(LogicalKeyboardKey.keyC, control: true, alt: true),
-  KeyboardShortcut.sqlEditorFindToggleRegex: _shortcut(LogicalKeyboardKey.keyR, control: true, alt: true),
-  KeyboardShortcut.sqlEditorReplace: _shortcut(LogicalKeyboardKey.keyF, control: true, alt: true),
-  KeyboardShortcut.sqlEditorSave: _shortcut(LogicalKeyboardKey.keyS, control: true),
 };
 
 final _keyboardShortcutDefaultsByPlatform = <TargetPlatform, Map<KeyboardShortcut, ShortcutModel>>{
@@ -205,7 +112,69 @@ final _keyboardShortcutDefaultsByPlatform = <TargetPlatform, Map<KeyboardShortcu
   TargetPlatform.linux: _keyboardShortcutDefaultsWinLinux,
 };
 
+SqlEditorShortcut? _toSqlEditorShortcut(KeyboardShortcut shortcut) {
+  return switch (shortcut) {
+    KeyboardShortcut.sqlEditorSelectAll => SqlEditorShortcut.selectAll,
+    KeyboardShortcut.sqlEditorCut => SqlEditorShortcut.cut,
+    KeyboardShortcut.sqlEditorCopy => SqlEditorShortcut.copy,
+    KeyboardShortcut.sqlEditorPaste => SqlEditorShortcut.paste,
+    KeyboardShortcut.sqlEditorUndo => SqlEditorShortcut.undo,
+    KeyboardShortcut.sqlEditorRedo => SqlEditorShortcut.redo,
+    KeyboardShortcut.sqlEditorLineSelect => SqlEditorShortcut.lineSelect,
+    KeyboardShortcut.sqlEditorLineDelete => SqlEditorShortcut.lineDelete,
+    KeyboardShortcut.sqlEditorLineDeleteForward => SqlEditorShortcut.lineDeleteForward,
+    KeyboardShortcut.sqlEditorLineDeleteBackward => SqlEditorShortcut.lineDeleteBackward,
+    KeyboardShortcut.sqlEditorLineMoveUp => SqlEditorShortcut.lineMoveUp,
+    KeyboardShortcut.sqlEditorLineMoveDown => SqlEditorShortcut.lineMoveDown,
+    KeyboardShortcut.sqlEditorCursorMoveLineStart => SqlEditorShortcut.cursorMoveLineStart,
+    KeyboardShortcut.sqlEditorCursorMoveLineEnd => SqlEditorShortcut.cursorMoveLineEnd,
+    KeyboardShortcut.sqlEditorCursorMovePageStart => SqlEditorShortcut.cursorMovePageStart,
+    KeyboardShortcut.sqlEditorCursorMovePageEnd => SqlEditorShortcut.cursorMovePageEnd,
+    KeyboardShortcut.sqlEditorCursorMoveWordBoundaryForward => SqlEditorShortcut.cursorMoveWordBoundaryForward,
+    KeyboardShortcut.sqlEditorCursorMoveWordBoundaryBackward => SqlEditorShortcut.cursorMoveWordBoundaryBackward,
+    KeyboardShortcut.sqlEditorSelectionExtendUp => SqlEditorShortcut.selectionExtendUp,
+    KeyboardShortcut.sqlEditorSelectionExtendDown => SqlEditorShortcut.selectionExtendDown,
+    KeyboardShortcut.sqlEditorSelectionExtendForward => SqlEditorShortcut.selectionExtendForward,
+    KeyboardShortcut.sqlEditorSelectionExtendBackward => SqlEditorShortcut.selectionExtendBackward,
+    KeyboardShortcut.sqlEditorSelectionExtendLineStart => SqlEditorShortcut.selectionExtendLineStart,
+    KeyboardShortcut.sqlEditorSelectionExtendLineEnd => SqlEditorShortcut.selectionExtendLineEnd,
+    KeyboardShortcut.sqlEditorSelectionExtendPageStart => SqlEditorShortcut.selectionExtendPageStart,
+    KeyboardShortcut.sqlEditorSelectionExtendPageEnd => SqlEditorShortcut.selectionExtendPageEnd,
+    KeyboardShortcut.sqlEditorSelectionExtendWordBoundaryForward =>
+      SqlEditorShortcut.selectionExtendWordBoundaryForward,
+    KeyboardShortcut.sqlEditorSelectionExtendWordBoundaryBackward =>
+      SqlEditorShortcut.selectionExtendWordBoundaryBackward,
+    KeyboardShortcut.sqlEditorWordDeleteForward => SqlEditorShortcut.wordDeleteForward,
+    KeyboardShortcut.sqlEditorWordDeleteBackward => SqlEditorShortcut.wordDeleteBackward,
+    KeyboardShortcut.sqlEditorOutdent => SqlEditorShortcut.outdent,
+    KeyboardShortcut.sqlEditorTransposeCharacters => SqlEditorShortcut.transposeCharacters,
+    KeyboardShortcut.sqlEditorSingleLineComment => SqlEditorShortcut.singleLineComment,
+    KeyboardShortcut.sqlEditorMultiLineComment => SqlEditorShortcut.multiLineComment,
+    KeyboardShortcut.sqlEditorFind => SqlEditorShortcut.find,
+    KeyboardShortcut.sqlEditorFindToggleMatchCase => SqlEditorShortcut.findToggleMatchCase,
+    KeyboardShortcut.sqlEditorFindToggleRegex => SqlEditorShortcut.findToggleRegex,
+    KeyboardShortcut.sqlEditorReplace => SqlEditorShortcut.replace,
+    KeyboardShortcut.sqlEditorSave => SqlEditorShortcut.save,
+    KeyboardShortcut.sqlExecute ||
+    KeyboardShortcut.sqlExecuteAdd ||
+    KeyboardShortcut.sqlExplain ||
+    KeyboardShortcut.sqlExport =>
+      null,
+  };
+}
+
 ShortcutModel defaultShortcutModel(KeyboardShortcut shortcut) {
+  final SqlEditorShortcut? editorShortcut = _toSqlEditorShortcut(shortcut);
+  if (editorShortcut != null) {
+    final SqlEditorShortcutBinding binding = defaultSqlEditorShortcutBinding(editorShortcut, defaultTargetPlatform);
+    return ShortcutModel(
+      keyId: binding.keyId,
+      meta: binding.meta,
+      control: binding.control,
+      alt: binding.alt,
+      shift: binding.shift,
+    );
+  }
   final map = _keyboardShortcutDefaultsByPlatform[defaultTargetPlatform] ?? _keyboardShortcutDefaultsWinLinux;
   return map[shortcut] ?? _keyboardShortcutDefaultsWinLinux[shortcut]!;
 }

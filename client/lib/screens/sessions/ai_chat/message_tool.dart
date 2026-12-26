@@ -1,4 +1,4 @@
-import 'package:client/widgets/sql_highlight.dart';
+import 'package:sql_editor/sql_editor.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/divider.dart';

@@ -1,7 +1,7 @@
 import 'package:client/screens/app.dart';
 import 'package:client/widgets/const.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:sql_editor/re_editor.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:bitsdojo_window/bitsdojo_window.dart';
 import 'package:client/widgets/divider.dart';
@@ -102,7 +102,7 @@ class PageSkeleton extends StatelessWidget {
                             child: topBar ?? const SizedBox.expand(),
                           ),
                           const SizedBox(width: kSpacingLarge), // 顶部 tab 空部分空间, 防止无法拖动窗口.
-                          if (!kIsMacOS) const WindowButtons(),
+                          if (defaultTargetPlatform != TargetPlatform.macOS) const WindowButtons(),
                         ],
                       ),
                     ),

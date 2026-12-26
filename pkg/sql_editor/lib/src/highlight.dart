@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:sql_parser/parser.dart';
 
 // 枚举类型颜色
@@ -43,6 +43,45 @@ TextSpan getSQLHighlightTextSpan(DialectType dialectType, String text, {TextStyl
   );
 }
 
+TextSpan _buildComposingSpan({
+  required DialectType dialectType,
+  required String text,
+  required TextRange composing,
+  required TextStyle? style,
+}) {
+  if (!composing.isValid || composing.isCollapsed) {
+    return getSQLHighlightTextSpan(dialectType, text, defalutStyle: style);
+  }
+  final start = composing.start.clamp(0, text.length);
+  final end = composing.end.clamp(0, text.length);
+  return TextSpan(
+    children: [
+      TextSpan(
+        children: getSQLHighlightTextSpan(
+          dialectType,
+          text.substring(0, start),
+          defalutStyle: style,
+        ).children,
+      ),
+      TextSpan(
+        children: getSQLHighlightTextSpan(
+          dialectType,
+          text.substring(start, end),
+          defalutStyle: style,
+        ).children,
+        style: const TextStyle(decoration: TextDecoration.underline),
+      ),
+      TextSpan(
+        children: getSQLHighlightTextSpan(
+          dialectType,
+          text.substring(end),
+          defalutStyle: style,
+        ).children,
+      ),
+    ],
+  );
+}
+
 class SqlHighlightTextEditingController extends TextEditingController {
   SqlHighlightTextEditingController({
     super.text,
@@ -57,6 +96,14 @@ class SqlHighlightTextEditingController extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
+    if (withComposing && value.composing.isValid && !value.composing.isCollapsed) {
+      return _buildComposingSpan(
+        dialectType: dialectType,
+        text: text,
+        composing: value.composing,
+        style: style,
+      );
+    }
     return getSQLHighlightTextSpan(dialectType, text, defalutStyle: style);
   }
 }

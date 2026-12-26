@@ -1,0 +1,22 @@
+name: sql_editor
+description: Flutter TextField based SQL editor.
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+  flutter: ">=3.38.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  characters: ^1.4.0
+  sql_parser:
+    path: ../sql_parser/
+  sql_complete:
+    path: ../sql_complete/
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

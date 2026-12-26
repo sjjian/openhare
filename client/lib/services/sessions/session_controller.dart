@@ -6,11 +6,10 @@ import 'package:client/services/sessions/sessions.dart';
 import 'package:client/widgets/chat_list_view.dart';
 import 'package:client/widgets/data_grid.dart';
 import 'package:client/widgets/split_view.dart';
-import 'package:client/widgets/sql_highlight.dart';
+import 'package:sql_editor/sql_editor.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:flutter/material.dart';
 import 'package:client/widgets/scroll.dart';
-import 'package:sql_editor/re_editor.dart';
 import 'package:client/widgets/mention_text.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -24,8 +23,9 @@ class SessionController {
   final SplitViewController metadataDetailSplitViewCtrl;
 
   // sql editor
-  final CodeLineEditingController sqlEditorController;
-  final CodeScrollController sqlEditorScrollController;
+  final SqlEditorController sqlEditorController;
+  final ScrollController sqlEditorScrollController;
+  final ScrollController sqlEditorHorizontalScrollController;
 
   // ai chat
   final MentionTextEditingController chatInputController;
@@ -48,6 +48,7 @@ class SessionController {
     required this.chatScrollController,
     required this.sqlEditorController,
     required this.sqlEditorScrollController,
+    required this.sqlEditorHorizontalScrollController,
     required this.metadataTreeScrollController,
     required this.metadataSearchController,
   });
@@ -58,12 +59,10 @@ class SessionController {
     if (cache.containsKey(sessionId)) {
       return cache[sessionId]!;
     }
-    final sqlEditorController = CodeLineEditingController(
-      spanBuilder: ({required codeLines, required context, required style}) {
-        return getSQLHighlightTextSpan(dbType.dialectType, codeLines.asString(TextLineBreak.lf), defalutStyle: style);
-      },
+    final sqlEditorController = SqlEditorController(
+      text: code,
+      dialectType: dbType.dialectType,
     );
-    sqlEditorController.text = code;
 
     final controller = SessionController(
       editorResultSplitViewCtrl: SplitViewController(secondSize: 500, firstMinSize: 100, secondMinSize: 140),
@@ -77,10 +76,8 @@ class SessionController {
       ),
       // sql editor
       sqlEditorController: sqlEditorController,
-      sqlEditorScrollController: CodeScrollController(
-        verticalScroller: KeepOffestScrollController(),
-        horizontalScroller: KeepOffestScrollController(),
-      ),
+      sqlEditorScrollController: ScrollController(),
+      sqlEditorHorizontalScrollController: ScrollController(),
       // ai chat
       aiChatSearchTextController: TextEditingController(),
       aiChatModelSearchTextController: TextEditingController(),
@@ -106,8 +103,9 @@ class SessionController {
       cache[sessionId]!.leftSidebarSplitViewCtrl.dispose();
       cache[sessionId]!.metadataDetailSplitViewCtrl.dispose();
       // sql editor
-      cache[sessionId]!.sqlEditorScrollController.verticalScroller.dispose();
-      cache[sessionId]!.sqlEditorScrollController.horizontalScroller.dispose();
+      cache[sessionId]!.sqlEditorController.dispose();
+      cache[sessionId]!.sqlEditorScrollController.dispose();
+      cache[sessionId]!.sqlEditorHorizontalScrollController.dispose();
       // ai chat
       cache[sessionId]!.aiChatSearchTextController.dispose();
       cache[sessionId]!.aiChatModelSearchTextController.dispose();

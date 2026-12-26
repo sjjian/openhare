@@ -16,7 +16,6 @@ import 'package:client/widgets/button.dart';
 import 'package:client/widgets/divider.dart';
 import 'package:client/widgets/empty.dart';
 import 'package:client/widgets/loading.dart';
-import 'package:client/widgets/sql_highlight.dart';
 import 'package:client/utils/time_format.dart';
 import 'package:client/widgets/tooltip.dart';
 import 'package:db_driver/db_driver.dart';
@@ -24,34 +23,17 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sql_parser/parser.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:sql_editor/re_editor.dart';
+import 'package:sql_editor/sql_editor.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:client/l10n/app_localizations.dart';
 
 /// 与 [SessionOpBar.getQuery] 相同逻辑，供右键菜单等复用。
-String sessionOpBarGetQuery(CodeLineEditingController codeController, SessionOpBarModel model) {
-  var content = codeController.text.toString();
-  List<SQLChunk> querys = splitSQL(
-    model.dbType?.dialectType ?? DialectType.mysql,
-    content,
-    skipWhitespace: true,
-    skipComment: true,
+String sessionOpBarGetQuery(TextEditingController codeController, SessionOpBarModel model) {
+  return sqlQueryTextAtSelection(
+    text: codeController.text,
+    selection: codeController.selection,
+    dialect: model.dbType?.dialectType ?? DialectType.mysql,
   );
-  CodeLineSelection s = codeController.selection;
-  String query;
-  if (!s.isCollapsed) {
-    query = codeController.selectedText;
-  } else {
-    Pos cursor = Pos(0, s.baseIndex + 1, s.baseOffset);
-    SQLChunk chunk = querys.firstWhere((chunk) {
-      if (cursor.between(chunk.start, chunk.end)) {
-        return true;
-      }
-      return false;
-    }, orElse: () => SQLChunk.empty());
-    query = chunk.content;
-  }
-  return query.trim();
 }
 
 void sessionOpBarUnhealthReconnectDialog(BuildContext context, WidgetRef ref, SessionOpBarModel model) {
@@ -98,7 +80,7 @@ void sessionOpBarRunExecute({
   required BuildContext context,
   required WidgetRef ref,
   required SessionOpBarModel model,
-  required CodeLineEditingController codeController,
+  required TextEditingController codeController,
 }) {
   if (!SQLConnectState.isIdle(model.state)) {
     sessionOpBarConnectDialog(context, ref, model);
@@ -126,7 +108,7 @@ void sessionOpBarRunExecuteAdd({
   required BuildContext context,
   required WidgetRef ref,
   required SessionOpBarModel model,
-  required CodeLineEditingController codeController,
+  required TextEditingController codeController,
 }) {
   if (!SQLConnectState.isIdle(model.state)) {
     sessionOpBarConnectDialog(context, ref, model);
@@ -154,7 +136,7 @@ void sessionOpBarExplain({
   required BuildContext context,
   required WidgetRef ref,
   required SessionOpBarModel model,
-  required CodeLineEditingController codeController,
+  required TextEditingController codeController,
 }) {
   if (!SQLConnectState.isIdle(model.state)) {
     sessionOpBarConnectDialog(context, ref, model);
@@ -177,7 +159,7 @@ bool sessionOpBarSupportsExplain(SessionOpBarModel model) {
 void sessionOpBarExportDownload({
   required BuildContext context,
   required SessionOpBarModel model,
-  required CodeLineEditingController codeController,
+  required TextEditingController codeController,
 }) {
   showExportDataDialog(
     context,
@@ -189,7 +171,7 @@ void sessionOpBarExportDownload({
 }
 
 class SessionOpBar extends ConsumerWidget {
-  final CodeLineEditingController codeController;
+  final TextEditingController codeController;
   final double height;
 
   const SessionOpBar({

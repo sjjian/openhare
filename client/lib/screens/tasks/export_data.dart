@@ -11,7 +11,7 @@ import 'package:client/widgets/const.dart';
 import 'package:client/widgets/dialog.dart';
 import 'package:client/widgets/form.dart';
 import 'package:client/widgets/loading.dart';
-import 'package:client/widgets/sql_highlight.dart';
+import 'package:sql_editor/sql_editor.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';

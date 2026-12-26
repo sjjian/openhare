@@ -3,7 +3,6 @@ import 'package:client/models/instances.dart';
 import 'package:client/widgets/data_tree.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:sql_editor/re_editor.dart';
 import 'package:client/widgets/split_view.dart';
 
 part 'sessions.freezed.dart';
@@ -144,13 +143,6 @@ abstract class SessionOpBarModel with _$SessionOpBarModel {
     required int runningTaskCount,
     DateTime? codeSaveTime,
   }) = _SessionOpBarModel;
-}
-
-@freezed
-abstract class SessionEditorModel with _$SessionEditorModel {
-  const factory SessionEditorModel({
-    required CodeLineEditingController code,
-  }) = _SessionEditorModel;
 }
 
 enum SQLConnectState {

@@ -14,7 +14,7 @@ import 'package:client/widgets/loading.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:client/widgets/anchor_tab_scroll.dart';
 import 'package:client/widgets/form.dart';
-import 'package:client/widgets/sql_highlight.dart';
+import 'package:sql_editor/sql_editor.dart';
 
 const _sshTunnelFieldNames = [
   settingMetaNameSshTunnel,

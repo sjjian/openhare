@@ -4,7 +4,7 @@ pub_get:
 	cd pkg/db_driver/impl/pg && flutter pub get
 	cd pkg/db_driver && flutter pub get
 	cd pkg/sql_parser && flutter pub get
-	cd pkg/sql-editor && flutter pub get
+	cd pkg/sql_editor && flutter pub get
 
 dart_gen_code:
 	cd client && dart run build_runner build --delete-conflicting-outputs
