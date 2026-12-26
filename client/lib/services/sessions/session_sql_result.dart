@@ -1,4 +1,5 @@
 import 'package:client/models/sessions.dart';
+import 'package:client/models/sql_result_detail.dart';
 import 'package:client/services/sessions/session_conn.dart';
 import 'package:client/repositories/sessions/session_sql_result.dart';
 import 'package:client/services/sessions/session_controller.dart';

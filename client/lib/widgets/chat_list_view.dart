@@ -26,6 +26,13 @@ class ChatScrollController extends ChangeNotifier {
 
   ScrollController get listScrollController => _scrollController;
 
+  /// 仅在唯一附着位置时返回，避免列表重建/热重载瞬间多个位置导致断言。
+  ScrollPosition? get _singlePosition {
+    final positions = _scrollController.positions;
+    if (positions.length != 1) return null;
+    return positions.first;
+  }
+
   @override
   void dispose() {
     _resumeAutoScrollTimer?.cancel();
@@ -80,7 +87,8 @@ class ChatScrollController extends ChangeNotifier {
   /// [attempt]：布局未稳定时多帧重试 [Scrollable.ensureVisible] / 对齐，避免仍停在非底部。
   void _jumpToBottom({int attempt = 0}) {
     if (!_autoScrollEnabled) return;
-    if (!_scrollController.hasClients || !_scrollController.position.hasContentDimensions) return;
+    final position = _singlePosition;
+    if (position == null || !position.hasContentDimensions) return;
 
     final anchorContext = bottomAnchorKey.currentContext;
     if (anchorContext != null) {
@@ -90,7 +98,7 @@ class ChatScrollController extends ChangeNotifier {
         alignment: 1,
       );
     } else {
-      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      _scrollController.jumpTo(position.maxScrollExtent);
     }
 
     if (attempt >= _maxEnsureVisibleAttempts) return;
@@ -119,7 +127,8 @@ class ChatScrollController extends ChangeNotifier {
   }
 
   bool _isBottomAnchorVisible() {
-    if (!_scrollController.hasClients || !_scrollController.position.hasContentDimensions) {
+    final scrollPosition = _singlePosition;
+    if (scrollPosition == null || !scrollPosition.hasContentDimensions) {
       return false;
     }
 
@@ -132,7 +141,7 @@ class ChatScrollController extends ChangeNotifier {
     final viewport = RenderAbstractViewport.maybeOf(renderObject);
     if (viewport == null) return false;
 
-    final position = _scrollController.position;
+    final position = scrollPosition;
     final viewportStart = position.pixels;
     final viewportEnd = viewportStart + position.viewportDimension;
     final anchorTop = viewport.getOffsetToReveal(renderObject, 0).offset;
@@ -142,10 +151,10 @@ class ChatScrollController extends ChangeNotifier {
   }
 
   double _distanceToBottom() {
-    if (!_scrollController.hasClients || !_scrollController.position.hasContentDimensions) {
+    final position = _singlePosition;
+    if (position == null || !position.hasContentDimensions) {
       return 0;
     }
-    final position = _scrollController.position;
     return position.maxScrollExtent - position.pixels;
   }
 
@@ -183,7 +192,11 @@ class ChatListView extends StatelessWidget {
       builder: (context, _) => Stack(
         children: [
           NotificationListener<ScrollNotification>(
-            onNotification: chatScrollController.onScrollNotification,
+            onNotification: (notification) {
+              // 只处理聊天列表自身的滚动，忽略展开详情等内部滚动区域的通知。
+              if (notification.depth != 0) return false;
+              return chatScrollController.onScrollNotification(notification);
+            },
             child: ListView.builder(
               controller: chatScrollController.listScrollController,
               physics: const ClampingScrollPhysics(),

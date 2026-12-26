@@ -2,7 +2,6 @@ import 'package:client/l10n/app_localizations.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/screens/sessions/session_operation_bar.dart';
 import 'package:client/services/sessions/session_controller.dart';
-import 'package:client/services/sessions/session_drawer.dart';
 import 'package:client/services/sessions/session_metadata.dart';
 import 'package:client/services/sessions/sessions.dart';
 import 'package:client/widgets/button.dart';
@@ -60,8 +59,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
   }
 
   List<MetaDataNode> _relationItems(DataValueNode node) {
-    return ref.read(selectedSessionMetadataProvider.notifier).findCachedRelation(node)?.items ??
-        const [];
+    return ref.read(selectedSessionMetadataProvider.notifier).findCachedRelation(node)?.items ?? const [];
   }
 
   bool _showsDetailList(DataValueNode node) {
@@ -100,8 +98,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     await _copyText(sql);
   }
 
-  DatabaseType get _dbType =>
-      ref.read(selectedSessionDetailProvider)?.dbType ?? DatabaseType.mysql;
+  DatabaseType get _dbType => ref.read(selectedSessionDetailProvider)?.dbType ?? DatabaseType.mysql;
 
   Future<void> _copyText(String text) async {
     await Clipboard.setData(ClipboardData(text: text));
@@ -121,25 +118,6 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     final session = ref.read(selectedSessionProvider);
     if (session == null) return;
     await ref.read(sessionsServicesProvider.notifier).setSessionSchema(session.sessionId, schemaRef);
-  }
-
-  /// 打开右侧 AI 抽屉，并把表以 @mention 注入聊天输入框。
-  void _pinToAi(DataValueNode node) {
-    final session = ref.read(selectedSessionProvider);
-    if (session == null) return;
-
-    final label = switch (node.metaType) {
-      MetaType.table => node.simpleName,
-      _ => null,
-    };
-    if (label == null || label.isEmpty) return;
-
-    final drawer = ref.read(sessionDrawerServicesProvider(session.sessionId).notifier);
-    drawer.showRightPage();
-    drawer.showChat();
-
-    final chatInput = ref.read(selectedSessionControllerProvider).chatInputController;
-    chatInput.appendMention(label);
   }
 
   Future<void> _onSelected(DataNode node) async {
@@ -279,16 +257,6 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
       );
     }
 
-    void addPinAi() {
-      leading.add(
-        _iconAction(
-          tooltip: l10n.metadata_tree_action_pin_ai,
-          icon: HugeIcons.strokeRoundedArtificialIntelligence01,
-          onPressed: () => _pinToAi(node),
-        ),
-      );
-    }
-
     switch (node.metaType) {
       case MetaType.table:
         if (_supportsSelectSql) {
@@ -301,12 +269,10 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
           );
         }
         addCopy();
-        addPinAi();
         more = _moreMenu(
           context,
           [
-            if (_supportsInsertSql)
-              (value: 'insert', label: l10n.metadata_tree_action_insert_tpl),
+            if (_supportsInsertSql) (value: 'insert', label: l10n.metadata_tree_action_insert_tpl),
             (value: 'copy_simple', label: l10n.metadata_tree_copy_name),
             (value: 'copy_qualified', label: l10n.metadata_tree_copy_qualified),
           ],
@@ -397,8 +363,8 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -414,8 +380,8 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
             child: Text(
               '/',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
+                color: Theme.of(context).colorScheme.outline,
+              ),
             ),
           ),
         );
@@ -450,9 +416,9 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -498,8 +464,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
                       ),
                     )
                   else
-                    for (final col in detailColumns)
-                      SizedBox(height: _colRowHeight, child: _columnRow(context, col)),
+                    for (final col in detailColumns) SizedBox(height: _colRowHeight, child: _columnRow(context, col)),
                 ],
               ),
             ),
@@ -577,9 +542,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
               sessionController,
               selected,
             ),
-            second: selectedValue == null
-                ? const SizedBox.shrink()
-                : _detailPanel(context, selectedValue),
+            second: selectedValue == null ? const SizedBox.shrink() : _detailPanel(context, selectedValue),
           ),
         ),
       ],

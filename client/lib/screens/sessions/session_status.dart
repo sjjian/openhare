@@ -82,7 +82,7 @@ class SessionStatusTab extends ConsumerWidget {
                 ),
               ),
             ),
-          if (model.resultId != null) ...[
+          if (model.hasResult) ...[
             // affected rows
             divider(context),
             ValueStatusWidget(

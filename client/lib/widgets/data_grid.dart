@@ -683,7 +683,8 @@ class _SelectionLayerPainter extends CustomPainter {
 
     // 绘制选中行的背景色（覆盖所有列）
     final rowBackgroundPaint = Paint()
-      ..color = colorScheme.surfaceContainerLow // 选中行背景色
+      ..color = colorScheme
+          .surfaceContainerLow // 选中行背景色
       ..style = PaintingStyle.fill
       ..isAntiAlias = false;
 
@@ -701,7 +702,8 @@ class _SelectionLayerPainter extends CustomPainter {
 
     // 绘制选中单元格的内边框
     final selectedBorderPaint = Paint()
-      ..color = colorScheme.primary // 选中单元格内边框颜色
+      ..color = colorScheme
+          .primary // 选中单元格内边框颜色
       ..strokeWidth = borderWidth
       ..style = PaintingStyle.stroke
       ..isAntiAlias = false;

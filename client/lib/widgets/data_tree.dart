@@ -46,24 +46,24 @@ DataNode buildDataValueNode(
   // 列不再挂到树上，只在详情区展示。
   return switch (node.type) {
     MetaType.database => DatabaseValueNode(
-        node.value,
-        metaType: MetaType.database,
-      ),
+      node.value,
+      metaType: MetaType.database,
+    ),
     MetaType.schema => SchemaValueNode(
-        node.value,
-        metaType: MetaType.schema,
-        database: database,
-      ),
+      node.value,
+      metaType: MetaType.schema,
+      database: database,
+    ),
     MetaType.table => TableValueNode(
-        node.value,
-        metaType: MetaType.table,
-        database: database,
-        schema: schema,
-      ),
+      node.value,
+      metaType: MetaType.table,
+      database: database,
+      schema: schema,
+    ),
     MetaType.instance => DataValueNode(
-        node.value,
-        metaType: MetaType.instance,
-      ),
+      node.value,
+      metaType: MetaType.instance,
+    ),
     MetaType.column => throw StateError('column is not a tree node'),
   };
 }
@@ -527,8 +527,7 @@ class _DataTreeState extends State<DataTree> {
   @override
   void didUpdateWidget(covariant DataTree oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller ||
-        oldWidget.filterQuery != widget.filterQuery) {
+    if (oldWidget.controller != widget.controller || oldWidget.filterQuery != widget.filterQuery) {
       _syncFilterController();
     }
   }
@@ -546,8 +545,7 @@ class _DataTreeState extends State<DataTree> {
     if (q.isEmpty) return;
     _filteredController = DataTreeController(
       roots: widget.controller.roots.where((n) => n.matchesFilter(q)).toList(growable: false),
-      childrenProvider: (DataNode node) =>
-          node.children.where((c) => c.matchesFilter(q)).toList(growable: false),
+      childrenProvider: (DataNode node) => node.children.where((c) => c.matchesFilter(q)).toList(growable: false),
     );
     expandFilterMatches(_filteredController!, q);
   }
@@ -753,9 +751,7 @@ class _TreeRowState extends State<_TreeRow> {
                   )
                 else
                   const SizedBox(width: kIconSizeSmall),
-                (isOpen)
-                    ? widget.node.openIcons(context)
-                    : widget.node.closeIcons(context),
+                (isOpen) ? widget.node.openIcons(context) : widget.node.closeIcons(context),
                 const SizedBox(width: kSpacingTiny),
                 Expanded(
                   child: widget.node.builder(context, isOpen || widget.selected),

@@ -3,6 +3,9 @@ const double tabbarHeight = 40;
 const double bottomBarHeight = 32;
 const double navigationRailWidth = 68;
 
+// AI Chat content column max width (messages, cards and composer share it).
+const double kAIChatContentMaxWidth = 960;
+
 // 组件之间的间距
 const double kSpacingTiny = 5.0;
 const double kSpacingSmall = 10.0;

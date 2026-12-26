@@ -1,0 +1,20 @@
+name: ai_agent
+description: "Pure Dart AI agent layer: provider abstraction, agent loop, conversation, context compaction, approval and ask tools."
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+
+dependencies:
+  freezed_annotation: 3.1.0
+  http: ^1.5.0
+  json_annotation: 4.9.0
+  meta: ^1.16.0
+
+dev_dependencies:
+  build_runner: 2.10.4
+  freezed: 3.2.3
+  json_serializable: 6.11.2
+  lints: ^6.0.0
+  test: ^1.25.2

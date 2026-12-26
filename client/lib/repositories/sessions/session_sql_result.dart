@@ -1,4 +1,5 @@
 import 'package:client/models/sessions.dart';
+import 'package:client/models/sql_result_detail.dart';
 import 'package:client/utils/reorder_list.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 

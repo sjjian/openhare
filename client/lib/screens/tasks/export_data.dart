@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/models/instances.dart';
 import 'package:client/models/tasks.dart';
-import 'package:client/services/ai/agent.dart';
+import 'package:client/services/ai/ai_config.dart';
 import 'package:client/services/tasks/export_data.dart';
 import 'package:client/utils/file_utils.dart';
 import 'package:client/widgets/button.dart';
@@ -159,7 +159,7 @@ class _ExportDataDialogContentState extends ConsumerState<_ExportDataDialogConte
   }
 
   Future<void> _generateFileNameWithAI() async {
-    final llmAgents = ref.read(lLMAgentProvider);
+    final llmAgents = ref.read(lLMAgentServiceProvider);
     final lastUsedAgent = llmAgents.lastUsedLLMAgent;
 
     if (lastUsedAgent == null) {

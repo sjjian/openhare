@@ -294,6 +294,11 @@ class InstanceRepoImpl extends InstanceRepo {
   }
 
   @override
+  InstanceMetadataModel? getCachedMetadata(InstanceId instanceId) {
+    return metadataCache[instanceId];
+  }
+
+  @override
   Future<InstanceMetadataModel> getMetadata(InstanceId instanceId) async {
     final metadata = metadataCache[instanceId];
     if (metadata != null) {

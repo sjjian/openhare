@@ -270,7 +270,6 @@ class SqlEditorContextMenu extends ConsumerWidget {
   }
 }
 
-
 /// 右键菜单处于 [CompositedTransformFollower] 内，Flutter 原生 [Tooltip]
 /// 通过 [OverlayPortal] 实现，在该场景下会触发 RenderFollowerLayer 布局断言。
 /// 这里使用独立的根 OverlayEntry 实现悬浮提示。

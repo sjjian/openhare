@@ -3,14 +3,12 @@
 import 'package:client/models/sessions.dart';
 import 'package:client/repositories/sessions/sessions.dart';
 import 'package:client/services/sessions/sessions.dart';
-import 'package:client/widgets/chat_list_view.dart';
 import 'package:client/widgets/data_grid.dart';
 import 'package:client/widgets/split_view.dart';
 import 'package:sql_editor/sql_editor.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:flutter/material.dart';
 import 'package:client/widgets/scroll.dart';
-import 'package:client/widgets/mention_text.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'session_controller.g.dart';
@@ -27,12 +25,6 @@ class SessionController {
   final ScrollController sqlEditorScrollController;
   final ScrollController sqlEditorHorizontalScrollController;
 
-  // ai chat
-  final MentionTextEditingController chatInputController;
-  final TextEditingController aiChatSearchTextController;
-  final TextEditingController aiChatModelSearchTextController;
-  final ChatScrollController chatScrollController;
-
   // drawer
   final KeepOffestScrollController metadataTreeScrollController;
   final TextEditingController metadataSearchController;
@@ -42,10 +34,6 @@ class SessionController {
     required this.rightSidebarSplitViewCtrl,
     required this.leftSidebarSplitViewCtrl,
     required this.metadataDetailSplitViewCtrl,
-    required this.aiChatSearchTextController,
-    required this.aiChatModelSearchTextController,
-    required this.chatInputController,
-    required this.chatScrollController,
     required this.sqlEditorController,
     required this.sqlEditorScrollController,
     required this.sqlEditorHorizontalScrollController,
@@ -78,12 +66,6 @@ class SessionController {
       sqlEditorController: sqlEditorController,
       sqlEditorScrollController: ScrollController(),
       sqlEditorHorizontalScrollController: ScrollController(),
-      // ai chat
-      aiChatSearchTextController: TextEditingController(),
-      aiChatModelSearchTextController: TextEditingController(),
-      chatInputController: MentionTextEditingController(),
-      chatScrollController: ChatScrollController(),
-
       // drawer
       metadataTreeScrollController: KeepOffestScrollController(),
       metadataSearchController: TextEditingController(),
@@ -106,11 +88,6 @@ class SessionController {
       cache[sessionId]!.sqlEditorController.dispose();
       cache[sessionId]!.sqlEditorScrollController.dispose();
       cache[sessionId]!.sqlEditorHorizontalScrollController.dispose();
-      // ai chat
-      cache[sessionId]!.aiChatSearchTextController.dispose();
-      cache[sessionId]!.aiChatModelSearchTextController.dispose();
-      cache[sessionId]!.chatInputController.dispose();
-      cache[sessionId]!.chatScrollController.dispose();
       // drawer
       cache[sessionId]!.metadataTreeScrollController.dispose();
       cache[sessionId]!.metadataSearchController.dispose();

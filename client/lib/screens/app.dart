@@ -1,9 +1,13 @@
 import 'package:client/models/sessions.dart';
+import 'package:client/screens/ai_chats/ai_chats.dart';
 import 'package:client/screens/instances/instance_tables.dart';
 import 'package:client/screens/page_skeleton.dart';
 import 'package:client/screens/settings/settings.dart';
 import 'package:client/screens/about/about.dart';
 import 'package:client/screens/sessions/sessions.dart';
+import 'dart:async';
+import 'package:client/services/ai/sessions.dart';
+import 'package:client/services/ai/mcp.dart';
 import 'package:client/services/sessions/sessions.dart';
 import 'package:client/services/settings/settings.dart';
 import 'package:client/widgets/const.dart';
@@ -31,6 +35,10 @@ class App extends HookConsumerWidget {
       GoRoute(
         path: "/sessions",
         pageBuilder: (context, state) => const NoTransitionPage<void>(child: SessionsPage()),
+      ),
+      GoRoute(
+        path: "/ai",
+        pageBuilder: (context, state) => const NoTransitionPage<void>(child: AIChatsPage()),
       ),
       GoRoute(
         path: "/tasks",
@@ -77,6 +85,7 @@ class App extends HookConsumerWidget {
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         windowManager.addListener(_WindowListener(ref));
+        unawaited(ref.read(mcpServiceProvider.notifier).initialize());
       });
       return null;
     }, []);
@@ -152,6 +161,13 @@ class _ScaffoldWithNavRailState extends State<ScaffoldWithNavRail> {
                 ),
               ),
               NavigationRailDestination(
+                icon: Icon(Icons.auto_awesome, color: Colors.purple[600]),
+                label: Text(
+                  AppLocalizations.of(context)!.ai_chats,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              NavigationRailDestination(
                 icon: const Icon(Icons.schedule),
                 label: Text(
                   AppLocalizations.of(context)!.scheduled_task,
@@ -202,17 +218,20 @@ class _ScaffoldWithNavRailState extends State<ScaffoldWithNavRail> {
     if (location.startsWith('/sessions')) {
       return 0;
     }
-    if (location.startsWith('/tasks')) {
+    if (location.startsWith('/ai')) {
       return 1;
     }
-    if (location.startsWith('/instances')) {
+    if (location.startsWith('/tasks')) {
       return 2;
     }
-    if (location.startsWith('/settings')) {
+    if (location.startsWith('/instances')) {
       return 3;
     }
-    if (location.startsWith('/about')) {
+    if (location.startsWith('/settings')) {
       return 4;
+    }
+    if (location.startsWith('/about')) {
+      return 5;
     }
     return 0;
   }
@@ -226,15 +245,18 @@ class _ScaffoldWithNavRailState extends State<ScaffoldWithNavRail> {
         GoRouter.of(context).go('/sessions');
         break;
       case 1:
-        GoRouter.of(context).go('/tasks');
+        GoRouter.of(context).go('/ai');
         break;
       case 2:
-        GoRouter.of(context).go('/instances');
+        GoRouter.of(context).go('/tasks');
         break;
       case 3:
-        GoRouter.of(context).go('/settings');
+        GoRouter.of(context).go('/instances');
         break;
       case 4:
+        GoRouter.of(context).go('/settings');
+        break;
+      case 5:
         GoRouter.of(context).go('/about');
         break;
     }
@@ -252,6 +274,8 @@ class _WindowListener with WindowListener {
     for (var session in sessions.sessions) {
       ref.read(sessionsServicesProvider.notifier).saveCode(session.sessionId);
     }
+    await ref.read(mcpServiceProvider.notifier).shutdown();
+    await ref.read(aIChatSessionServiceProvider.notifier).shutdown();
     await windowManager.destroy();
   }
 }

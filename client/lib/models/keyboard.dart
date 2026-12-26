@@ -158,8 +158,7 @@ SqlEditorShortcut? _toSqlEditorShortcut(KeyboardShortcut shortcut) {
     KeyboardShortcut.sqlExecute ||
     KeyboardShortcut.sqlExecuteAdd ||
     KeyboardShortcut.sqlExplain ||
-    KeyboardShortcut.sqlExport =>
-      null,
+    KeyboardShortcut.sqlExport => null,
   };
 }
 

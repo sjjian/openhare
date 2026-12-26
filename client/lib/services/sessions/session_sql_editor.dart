@@ -88,8 +88,7 @@ SqlCompleteCatalog _buildCatalog(List<MetaDataNode> roots, DialectType dialect) 
     root.visitor((node, parent) {
       // 根节点本身若是 database/schema 容器，仍收录其子对象；节点自身也进 objects。
       final kind = switch (node.type) {
-        MetaType.instance || MetaType.database || MetaType.schema =>
-          SqlCompleteKind.database,
+        MetaType.instance || MetaType.database || MetaType.schema => SqlCompleteKind.database,
         MetaType.table => SqlCompleteKind.table,
         MetaType.column => SqlCompleteKind.column,
       };

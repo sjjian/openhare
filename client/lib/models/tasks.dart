@@ -216,3 +216,14 @@ abstract class TaskOverviewModel with _$TaskOverviewModel {
     required List<TaskModel> recentTasks, // 最近的任务 top5，按创建时间排序
   }) = _TaskOverviewModel;
 }
+
+/// AI生成的文件名和描述结果
+@freezed
+abstract class ExportFileNameResult with _$ExportFileNameResult {
+  const factory ExportFileNameResult({
+    required String fileName,
+    String? desc,
+  }) = _ExportFileNameResult;
+
+  factory ExportFileNameResult.fromJson(Map<String, dynamic> json) => _$ExportFileNameResultFromJson(json);
+}

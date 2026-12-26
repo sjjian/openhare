@@ -1,5 +1,5 @@
 import 'package:client/models/sessions.dart';
-import 'package:client/screens/sessions/session_drawer_body.dart';
+import 'package:client/screens/sessions/session_drawer_sql_result.dart';
 import 'package:client/screens/sessions/session_drawer_metadata.dart';
 import 'package:client/screens/sessions/session_operation_bar.dart';
 import 'package:client/screens/sessions/session_sql_editor.dart';
@@ -34,7 +34,7 @@ class SessionBodyPage extends ConsumerWidget {
               first: SplitView(
                 controller: sessionController.rightSidebarSplitViewCtrl,
                 showSecond: sessionDrawer.isRightPageOpen,
-                second: const SessionDrawerBody(),
+                second: const SessionDrawerSqlResult(),
                 first: SplitView(
                   controller: sessionController.editorResultSplitViewCtrl,
                   axis: Axis.vertical,

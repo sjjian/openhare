@@ -1,0 +1,118 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ai_agent/ai_agent.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('streams text, reasoning, tool calls and usage from SSE', () async {
+    final sse = [
+      'data: {"choices":[{"delta":{"reasoning_content":"think"}}]}',
+      'data: {"choices":[{"delta":{"content":"hello"}}]}',
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"echo","arguments":"{\\"text\\":"}}]}}]}',
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"hi\\"}"}}]}}]}',
+      'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18}}',
+      'data: [DONE]',
+    ].join('\n');
+    late Map<String, Object?> sentBody;
+    final client = MockClient.streaming((request, bodyStream) async {
+      final raw = await utf8.decodeStream(bodyStream);
+      sentBody = jsonDecode(raw) as Map<String, Object?>;
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(sse)),
+        200,
+        headers: {'content-type': 'text/event-stream'},
+      );
+    });
+    final provider = OpenAiCompatibleProvider(
+      apiKey: 'key',
+      baseUrl: 'https://example.test/v1',
+      model: 'test-model',
+      client: client,
+      vision: true,
+      readImage: (id) async => Uint8List.fromList([1, 2, 3]),
+    );
+    final events = await provider
+        .complete(
+          LlmRequest(
+            messages: const [
+              LlmMessage.system('sys'),
+              LlmMessage.user('look', images: [LlmImage(id: 'img')]),
+            ],
+            tools: const [
+              LlmTool(
+                name: 'echo',
+                description: 'echo',
+                parameters: {
+                  'type': 'object',
+                  'properties': {
+                    'text': {'type': 'string'},
+                  },
+                },
+              ),
+            ],
+          ),
+        )
+        .toList();
+    expect(sentBody['model'], 'test-model');
+    expect(sentBody['stream'], true);
+    final messages = sentBody['messages'] as List;
+    final userContent = (messages[1] as Map)['content'] as List;
+    expect(userContent.any((part) => (part as Map)['type'] == 'image_url'), isTrue);
+
+    final reasoning = events.whereType<LlmReasoningDelta>().map((e) => e.text).join();
+    final text = events.whereType<LlmTextDelta>().map((e) => e.text).join();
+    final calls = events.whereType<LlmToolCalls>().single.calls;
+    final finished = events.whereType<LlmFinished>().single;
+    expect(reasoning, 'think');
+    expect(text, 'hello');
+    expect(calls.single.name, 'echo');
+    expect(jsonDecode(calls.single.arguments), {'text': 'hi'});
+    expect(finished.usage?.totalTokens, 18);
+  });
+
+  test('encodes assistant tool calls and tool results for the next request', () async {
+    final bodies = <Map<String, Object?>>[];
+    final client = MockClient.streaming((request, bodyStream) async {
+      bodies.add(jsonDecode(await utf8.decodeStream(bodyStream)) as Map<String, Object?>);
+      return http.StreamedResponse(
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'role': 'assistant', 'content': 'ok'},
+                  'finish_reason': 'stop',
+                },
+              ],
+            }),
+          ),
+        ),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    final provider = OpenAiCompatibleProvider(
+      apiKey: 'key',
+      baseUrl: 'https://example.test/v1/',
+      model: 'm',
+      client: client,
+    );
+    final call = LlmToolCall(id: 'c1', name: 'echo', arguments: jsonEncode({'text': 'x'}));
+    final result = await provider.completeOnce(
+      LlmRequest(
+        messages: [
+          const LlmMessage.user('go'),
+          LlmMessage.assistant('', toolCalls: [call]),
+          const LlmMessage.tool(toolCallId: 'c1', content: '{"ok":true}', name: 'echo'),
+        ],
+      ),
+    );
+    expect(result.text, 'ok');
+    final messages = bodies.single['messages'] as List;
+    expect((messages[1] as Map)['tool_calls'], isA<List>());
+    expect((messages[2] as Map)['tool_call_id'], 'c1');
+  });
+}

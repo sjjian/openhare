@@ -57,8 +57,9 @@ Widget buildSqlEditorCompletionItem(
   String input,
   TextStyle baseStyle,
 ) {
-  final Map<MetaDataPropType, MetaDataProp>? props =
-      item.payload is Map<MetaDataPropType, MetaDataProp> ? item.payload as Map<MetaDataPropType, MetaDataProp> : null;
+  final Map<MetaDataPropType, MetaDataProp>? props = item.payload is Map<MetaDataPropType, MetaDataProp>
+      ? item.payload as Map<MetaDataPropType, MetaDataProp>
+      : null;
   return Row(
     children: [
       _buildIcon(item.kind),

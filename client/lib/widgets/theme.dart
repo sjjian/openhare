@@ -106,7 +106,7 @@ class MaterialTheme {
       surface: Color(0xff262626),
       onSurface: Color(0xffb2b6bc),
       onSurfaceVariant: Color(0xff8f8f8f),
-      outline: Color(0xff5e5e5e), 
+      outline: Color(0xff5e5e5e),
       outlineVariant: Color(0xff474747),
       shadow: Color(0xff000000),
       scrim: Color(0xff000000),

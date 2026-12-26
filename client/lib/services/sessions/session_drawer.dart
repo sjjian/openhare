@@ -11,7 +11,6 @@ class SessionDrawerServices extends _$SessionDrawerServices {
   SessionDrawerModel build(SessionId sessionId) {
     return SessionDrawerModel(
       sessionId: sessionId,
-      drawerPage: DrawerPage.aiChat,
       sqlResult: null,
       sqlColumn: null,
       showRecord: false,
@@ -42,14 +41,9 @@ class SessionDrawerServices extends _$SessionDrawerServices {
 
   void showSQLResult({BaseQueryValue? result, BaseQueryColumn? column}) {
     state = state.copyWith(
-      drawerPage: DrawerPage.sqlResult,
       sqlColumn: column ?? state.sqlColumn,
       sqlResult: result ?? state.sqlResult,
     );
-  }
-
-  void showChat() {
-    state = state.copyWith(drawerPage: DrawerPage.aiChat);
   }
 }
 

@@ -1,49 +1,66 @@
 // All prompts below are in Chinese
-import 'package:client/models/sessions.dart';
+import 'package:client/models/ai_chat.dart';
 import 'package:client/models/tasks.dart';
-import 'package:db_driver/db_driver.dart';
+import 'package:client/repositories/instances/instances.dart';
+import 'package:client/repositories/ai/db_session.dart';
+import 'package:client/repositories/ai/sandbox_api.dart';
+import 'package:client/repositories/ai/tool_api.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 const testTemplate = """
 为了确认你可用，请只返回数字 1。
 """;
 
-const chatTemplate = """
-You are an intelligent SQL client assistant. You are having a conversation with a user who is using a database tool, and you need to help answer database-related questions.
-## Basic information about the current database connection:
-Database type: {dbType}
-Database version: {dbVersion}
-Database description: {dbDescription}
-## User input format:
-Users will use @ to specify table names and pass table information in the current conversation to help you answer questions.
-`@table_name` indicates a table name, for example `@users`. Table information will be provided after `ref:`, and you should use it to assist your answer.
+const aiChatSystemPromptTemplate = """
+You are an intelligent SQL client assistant working inside a multi-database AI conversation.
+Each AI chat session owns isolated in-memory database sessions and asynchronous query jobs.
+The database sessions are not persisted: they and their query results live only for the lifetime of this chat session.
+
+## Database sessions currently open in this AI chat session:
+{sessions}
 
 ## Your Responsibilities:
 - You may only answer or solve questions related to databases.
-- Unless the user explicitly asks you to re-check, trust the table information provided by the user input format.
-- The database query tool is very important. You can use it to retrieve database information or perform logical calculations needed for the task, for example: SELECT 100 * 30 AS result.
-- When using the query tool, try to retrieve sufficient information in a single query to avoid multiple calls.
-- When using the query tool, return only the necessary information; do not return irrelevant data. For example, only return the required columns and rows.
-- When using the query tool, pay attention to performance. For instance, use LIMIT to restrict the amount of returned data and avoid performance issues caused by returning too much data.
+- Use the provided database tools (sessions_*, queries_*, instances_*) to open sessions, inspect schemas/tables/columns, run SQL, wait for results and manage saved instances. Do not invent table names or columns.
+- Use the run_script tool (QuickJS sandbox) only for in-memory computation over completed query result tables. Inside run_script, call await getQueryResult(queryId) to load a query's rows/columns into memory; the sandbox has no database, network or file access.
+- If a decision is ambiguous, use the ask tool. Keep large query results in the session; return only the small JSON-safe summary the user needs.
+- The user may mention database instances with @; referenced instances are already opened as database sessions in this AI chat session.
 
-## SQL Standards(for generating SQL statements or query tools):
-- Pay attention to the database type and version.
+## Available Tools:
+{tools}
+
+## QuickJS Sandbox API:
+{api}
+
+## SQL Standards:
+- Pay attention to each database session's database type and schema.
 - SQL keywords in uppercase, and identifiers quoted using the appropriate identifier quoting syntax for the target database.
-For example(MySQL):
-```sql
-SELECT `id`, `name`, `age` FROM `users` LIMIT 10;
-```
 - If the reply contains SQL, every SQL statement must be wrapped in a sql code block.
 """;
 
-String genChatSystemPrompt(SessionAIChatModel model) {
-  final dbVersion = (model.metadata?.version ?? "").trim();
-  return chatTemplate
-      .replaceAll("{dbType}", model.dbType?.name ?? "-")
-      .replaceAll("{dbVersion}", dbVersion.isEmpty ? "-" : dbVersion)
-      .replaceAll(
-        "{dbDescription}",
-        connectionMetas.firstWhere((e) => e.type == model.dbType).description ?? "-",
-      );
+String genAIChatSystemPrompt({required String sessions, String api = '', String tools = ''}) {
+  return aiChatSystemPromptTemplate
+      .replaceAll('{sessions}', sessions.trim().isEmpty ? '(none yet)' : sessions.trim())
+      .replaceAll('{tools}', tools.trim().isEmpty ? '(none)' : tools.trim())
+      .replaceAll('{api}', api.trim().isEmpty ? '(API documentation unavailable)' : api.trim());
+}
+
+/// Builds the system prompt from the database sessions open in one AI chat session.
+String buildAIChatPrompt(Ref ref, AIChatSessionModel session) {
+  final api = ref.read(aiChatSandboxApiRepoProvider).documentation();
+  final tools = ref.read(aiChatToolRepoProvider).documentation();
+  final dbSessions = ref.read(aiChatDbSessionsRepoProvider).getDbSessions(session.id);
+  final instanceRepo = ref.read(instanceRepoProvider);
+  final lines = <String>[];
+  for (final dbSession in dbSessions) {
+    final instance = instanceRepo.getInstanceById(dbSession.instanceId);
+    lines.add(
+      '- session_id=${dbSession.id.value}, instance=${instance?.name ?? dbSession.instanceName} '
+      '(instance_id=${dbSession.instanceId.value}), db_type=${dbSession.dbType.name}, '
+      'schema=${dbSession.schema ?? 'default'}, state=${dbSession.state.name}',
+    );
+  }
+  return genAIChatSystemPrompt(sessions: lines.join('\n'), api: api, tools: tools);
 }
 
 // Export task file naming

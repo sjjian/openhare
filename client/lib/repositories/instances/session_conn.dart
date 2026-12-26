@@ -143,11 +143,17 @@ class SessionConn {
     Function()? onStateChangedCallback,
     Function(DatabaseRef)? onSchemaChangedCallback,
   }) async {
+    _onStateChangedCallback = onStateChangedCallback;
+    stopHealthCheck();
+    errorMsg = null;
+    final previous = conn2;
+    conn2 = null;
+    if (previous != null) {
+      try {
+        await previous.close();
+      } catch (_) {}
+    }
     try {
-      _onStateChangedCallback = onStateChangedCallback;
-      if (conn2 != null) {
-        await conn2!.close();
-      }
       _setState(SQLConnectState.connecting);
       conn2 = await ConnectionWrapper.open(
         type: model.dbType,
@@ -162,6 +168,13 @@ class SessionConn {
       startHealthCheck();
     } catch (e) {
       errorMsg = e.toString();
+      final failed = conn2;
+      conn2 = null;
+      if (failed != null) {
+        try {
+          await failed.close();
+        } catch (_) {}
+      }
       _setState(SQLConnectState.failed);
       rethrow;
     }
@@ -199,16 +212,15 @@ class SessionConn {
   }
 
   Future<void> close() async {
-    if (conn2 == null || state != SQLConnectState.connected) {
-      return;
-    }
+    stopHealthCheck();
+    final connection = conn2;
+    conn2 = null;
     try {
-      stopHealthCheck();
-      conn2!.close();
+      await connection?.close();
+    } catch (_) {}
+    if (state != SQLConnectState.disconnected) {
       state = SQLConnectState.disconnected;
       _onStateChangedCallback?.call();
-    } catch (e) {
-      // todo: handler error;
     }
   }
 

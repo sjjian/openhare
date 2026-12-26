@@ -23,6 +23,7 @@ abstract class SystemSettingModel with _$SystemSettingModel {
 enum SettingType {
   system,
   llmApi,
+  mcp,
 }
 
 @freezed

@@ -1,9 +1,8 @@
-import 'package:client/models/ai.dart';
 import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
+import 'package:client/models/sql_result_detail.dart';
 import 'package:client/repositories/sessions/session_sql_result.dart';
 import 'package:client/repositories/sessions/sessions.dart';
-import 'package:client/services/ai/chat.dart';
 import 'package:client/services/instances/instances.dart';
 import 'package:client/services/sessions/session_conn.dart';
 import 'package:client/services/sessions/session_drawer.dart';
@@ -101,10 +100,7 @@ class SessionsServices extends _$SessionsServices {
     // 3. delete result
     ref.read(sqlResultsRepoProvider).deleteSQLResults(session.sessionId);
 
-    // 4. delete ai chat
-    ref.read(aIChatServiceProvider.notifier).delete(AIChatId(value: session.sessionId.value));
-
-    // 5. delete provider status
+    // 4. delete provider status
     ref.invalidate(sessionDrawerServicesProvider(session.sessionId));
     SessionController.removeSessionController(session.sessionId);
   }
@@ -309,8 +305,7 @@ class SelectedSessionStatusNotifier extends _$SelectedSessionStatusNotifier {
       instanceName: session.instanceName ?? "",
       connState: session.connState,
       connErrorMsg: session.connErrorMsg,
-      resultId: sqlResultModel?.resultId,
-      state: sqlResultModel?.state ?? SQLExecuteState.init,
+      hasResult: sqlResultModel != null,
       query: sqlResultModel?.query,
       executeTime: sqlResultModel?.executeTime,
       affectedRows: sqlResultModel?.data?.affectedRows,

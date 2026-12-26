@@ -1,8 +1,9 @@
-import 'package:client/models/ai.dart';
+import 'package:client/models/ai_config.dart';
 import 'package:client/models/settings.dart';
 import 'package:client/screens/page_skeleton.dart';
-import 'package:client/services/ai/agent.dart';
+import 'package:client/services/ai/ai_config.dart';
 import 'package:client/services/settings/settings.dart';
+import 'package:client/screens/settings/mcp_settings.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/dialog.dart';
@@ -47,16 +48,27 @@ class SettingsPage extends ConsumerWidget {
                   onTap: () => ref.read(settingTabServiceProvider.notifier).setSelectedSettingType(SettingType.system),
                 ),
                 SizedBox(width: kSpacingMedium),
+                SizedBox(width: kSpacingMedium),
                 _SettingsNavTab(
                   label: l10n.llm_api,
                   selected: tab == SettingType.llmApi,
                   onTap: () => ref.read(settingTabServiceProvider.notifier).setSelectedSettingType(SettingType.llmApi),
                 ),
+                SizedBox(width: kSpacingMedium),
+                _SettingsNavTab(
+                  label: l10n.settings_tab_mcp,
+                  selected: tab == SettingType.mcp,
+                  onTap: () => ref.read(settingTabServiceProvider.notifier).setSelectedSettingType(SettingType.mcp),
+                ),
               ],
             ),
             Expanded(
               child: IndexedStack(
-                index: tab == SettingType.system ? 0 : 1,
+                index: switch (tab) {
+                  SettingType.system => 0,
+                  SettingType.llmApi => 1,
+                  SettingType.mcp => 2,
+                },
                 sizing: StackFit.expand,
                 children: [
                   SingleChildScrollView(
@@ -66,6 +78,10 @@ class SettingsPage extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: kSpacingMedium),
                     child: const LLMApiSettingPage(),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: kSpacingMedium),
+                    child: const MCPSettingPage(),
                   ),
                 ],
               ),
@@ -703,13 +719,13 @@ class LLMApiSettingPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final models = ref.watch(lLMAgentProvider);
+    final models = ref.watch(lLMAgentServiceProvider);
 
     return GridView.extent(
-      maxCrossAxisExtent: 350,
+      maxCrossAxisExtent: 360,
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
-      childAspectRatio: 1.5,
+      childAspectRatio: 1.08,
       children: [
         for (var id in models.agents.keys)
           LLMApiSettingItem(
@@ -766,78 +782,170 @@ void showLLMApiSettingDialog(
   final baseUrlController = TextEditingController(text: model?.setting.baseUrl);
   final apiKeyController = TextEditingController(text: model?.setting.apiKey);
   final modelNameController = TextEditingController(text: model?.setting.modelName);
+  final contextWindowController = TextEditingController(
+    text: '${model?.setting.contextWindow ?? 128000}',
+  );
+  var selectedPreset = model?.setting.provider ?? LLMProviderPreset.custom;
+  var vision = model?.setting.vision ?? false;
+  if (baseUrlController.text.trim().isEmpty) {
+    baseUrlController.text = selectedPreset.defaultBaseUrl;
+  }
+  if (modelNameController.text.trim().isEmpty) {
+    modelNameController.text = selectedPreset.defaultModel;
+  }
 
   showDialog(
     context: context,
     builder: (context) {
-      return CustomDialog(
-        title: title,
-        subtitle: AppLocalizations.of(context)!.llm_api_only_openai_compatible,
-        titleIcon: Icon(Icons.extension, color: Theme.of(context).colorScheme.primary),
-        maxWidth: 600,
-        maxHeight: 420,
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-            },
-            child: Text(
-              AppLocalizations.of(context)!.cancel,
-            ),
-          ),
-          const SizedBox(width: kSpacingSmall),
-          TextButton(
-            onPressed: () {
-              onSubmit(
-                LLMAgentSettingModel(
-                  name: nameController.text,
-                  baseUrl: baseUrlController.text,
-                  apiKey: apiKeyController.text,
-                  modelName: modelNameController.text,
-                ),
-              );
-              Navigator.of(context).pop();
-            },
-            child: Text(AppLocalizations.of(context)!.submit),
-          ),
-        ],
-        content: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: _buildDialogInputDecoration(
-                context,
-                labelText: 'Description',
+      return StatefulBuilder(
+        builder: (context, setState) {
+          return CustomDialog(
+            title: title,
+            subtitle: AppLocalizations.of(context)!.llm_api_only_openai_compatible,
+            titleIcon: Icon(Icons.extension, color: Theme.of(context).colorScheme.primary),
+            maxWidth: 640,
+            maxHeight: 640,
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                },
+                child: Text(AppLocalizations.of(context)!.cancel),
+              ),
+              const SizedBox(width: kSpacingSmall),
+              TextButton(
+                onPressed: () {
+                  final contextWindow = int.tryParse(contextWindowController.text.trim()) ?? 128000;
+                  onSubmit(
+                    LLMAgentSettingModel(
+                      name: nameController.text.trim().isEmpty
+                          ? selectedPreset.displayName
+                          : nameController.text.trim(),
+                      baseUrl: baseUrlController.text.trim(),
+                      apiKey: apiKeyController.text.trim(),
+                      modelName: modelNameController.text.trim(),
+                      provider: selectedPreset,
+                      vision: vision,
+                      contextWindow: contextWindow > 0 ? contextWindow : 128000,
+                    ),
+                  );
+                  Navigator.of(context).pop();
+                },
+                child: Text(AppLocalizations.of(context)!.submit),
+              ),
+            ],
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    decoration: _buildDialogInputDecoration(
+                      context,
+                      labelText: 'Name',
+                    ),
+                  ),
+                  const SizedBox(height: kSpacingMedium),
+                  DropdownButtonFormField<LLMProviderPreset>(
+                    initialValue: selectedPreset,
+                    decoration: _buildDialogInputDecoration(
+                      context,
+                      labelText: 'Provider',
+                    ),
+                    items: [
+                      for (final preset in LLMProviderPreset.values)
+                        DropdownMenuItem(
+                          value: preset,
+                          child: Text(preset.displayName),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null || value == selectedPreset) return;
+                      final previous = selectedPreset;
+                      setState(() {
+                        selectedPreset = value;
+                        if (baseUrlController.text.trim().isEmpty ||
+                            baseUrlController.text.trim() == previous.defaultBaseUrl) {
+                          baseUrlController.text = selectedPreset.defaultBaseUrl;
+                        }
+                        if (modelNameController.text.trim().isEmpty ||
+                            modelNameController.text.trim() == previous.defaultModel) {
+                          modelNameController.text = selectedPreset.defaultModel;
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: kSpacingMedium),
+                  TextField(
+                    controller: baseUrlController,
+                    decoration: _buildDialogInputDecoration(
+                      context,
+                      labelText: 'Base URL',
+                    ),
+                  ),
+                  const SizedBox(height: kSpacingMedium),
+                  TextField(
+                    controller: apiKeyController,
+                    decoration: _buildDialogInputDecoration(
+                      context,
+                      labelText: 'API Key',
+                    ),
+                  ),
+                  const SizedBox(height: kSpacingMedium),
+                  TextField(
+                    controller: modelNameController,
+                    decoration: _buildDialogInputDecoration(
+                      context,
+                      labelText: 'Model',
+                    ),
+                  ),
+                  if (selectedPreset.suggestedModels.isNotEmpty) ...[
+                    const SizedBox(height: kSpacingSmall),
+                    Wrap(
+                      spacing: kSpacingTiny,
+                      runSpacing: kSpacingTiny,
+                      children: [
+                        for (final suggestion in selectedPreset.suggestedModels)
+                          ActionChip(
+                            label: Text(suggestion),
+                            onPressed: () {
+                              modelNameController.text = suggestion;
+                              setState(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: kSpacingMedium),
+                  TextField(
+                    controller: contextWindowController,
+                    keyboardType: TextInputType.number,
+                    decoration: _buildDialogInputDecoration(
+                      context,
+                      labelText: 'Context window (tokens)',
+                    ),
+                  ),
+                  const SizedBox(height: kSpacingSmall),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Supports image input (vision)',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                      Switch(
+                        value: vision,
+                        onChanged: (value) => setState(() => vision = value),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: kSpacingMedium),
-            TextField(
-              controller: baseUrlController,
-              decoration: _buildDialogInputDecoration(
-                context,
-                labelText: 'Base URL',
-              ),
-            ),
-            const SizedBox(height: kSpacingMedium),
-            TextField(
-              controller: apiKeyController,
-              decoration: _buildDialogInputDecoration(
-                context,
-                labelText: 'API Key',
-              ),
-            ),
-            const SizedBox(height: kSpacingMedium),
-            TextField(
-              controller: modelNameController,
-              decoration: _buildDialogInputDecoration(
-                context,
-                labelText: 'Model',
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       );
     },
   );
@@ -857,7 +965,7 @@ class LLMApiSettingItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(lLMAgentProvider).agents[model.id]!.status;
+    final status = ref.watch(lLMAgentServiceProvider).agents[model.id]!.status;
 
     return Container(
       constraints: const BoxConstraints(),
@@ -889,10 +997,12 @@ class LLMApiSettingItem extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: kSpacingSmall),
-            _InfoRow(label: "Base URL", value: model.setting.baseUrl),
+            _InfoRow(label: 'Provider', value: model.setting.provider.displayName),
+            const SizedBox(height: kSpacingTiny),
+            _InfoRow(label: 'Base URL', value: model.setting.baseUrl),
             const SizedBox(height: kSpacingTiny),
             _InfoRow(
-              label: "API Key",
+              label: 'API Key',
               value: model.setting.apiKey.length > 10
                   ? model.setting.apiKey.replaceRange(
                       4,
@@ -902,7 +1012,12 @@ class LLMApiSettingItem extends ConsumerWidget {
                   : model.setting.apiKey,
             ),
             const SizedBox(height: kSpacingTiny),
-            _InfoRow(label: "Model", value: model.setting.modelName),
+            _InfoRow(label: 'Model', value: model.setting.modelName),
+            const SizedBox(height: kSpacingTiny),
+            _InfoRow(
+              label: 'Context',
+              value: '${model.setting.contextWindow}${model.setting.vision ? ' · vision' : ''}',
+            ),
             const Spacer(),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -963,7 +1078,7 @@ class AddLLMApiSettingItem extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow, // 添加模型的卡片的背景颜色
+        color: Theme.of(context).colorScheme.surfaceContainerLow, // 添加模型的卡片背景颜色
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Theme.of(context).colorScheme.outlineVariant), // 添加模型的卡片边框颜色
       ),

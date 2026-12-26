@@ -17,6 +17,7 @@ abstract class InstanceRepo {
   void addActiveInstance(InstanceId id);
   void addInstanceActiveSchema(InstanceId id, DatabaseRef schema);
   Future<InstanceMetadataModel> getMetadata(InstanceId instanceId);
+  InstanceMetadataModel? getCachedMetadata(InstanceId instanceId);
   Future<void> refreshMetadata(InstanceId instanceId);
 }
 

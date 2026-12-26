@@ -793,30 +793,9 @@ class SessionDrawerBar extends ConsumerWidget {
           RectangleIconButton.medium(
             tooltip: AppLocalizations.of(context)!.button_tooltip_sql_result,
             icon: Icons.article_outlined,
-            backgroundColor: (model.drawerPage == DrawerPage.sqlResult)
-                ? Theme.of(context)
-                      .colorScheme
-                      .primaryContainer // 结果页面 icon 背景色
-                : null,
+            backgroundColor: Theme.of(context).colorScheme.primaryContainer, // 结果页面 icon 背景色
             onPressed: () {
               services.showSQLResult();
-            },
-          ),
-          // AI chat
-          RectangleIconButton(
-            size: kIconButtonSizeMedium,
-            iconSize: kIconSizeMedium - 2, // 将icon调小点，与其他icon视觉上大小类似
-            padding: 4,
-            tooltip: AppLocalizations.of(context)!.button_tooltip_ai_chat,
-            icon: Icons.auto_awesome,
-            iconColor: Colors.purple[600]!,
-            backgroundColor: (model.drawerPage == DrawerPage.aiChat)
-                ? Theme.of(context)
-                      .colorScheme
-                      .primaryContainer // AI chat 页面 icon 背景色
-                : null,
-            onPressed: () {
-              services.showChat();
             },
           ),
           const SizedBox(width: kSpacingSmall),

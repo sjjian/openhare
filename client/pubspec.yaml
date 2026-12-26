@@ -55,6 +55,13 @@ dependencies:
     path: ../pkg/sql_complete/
   db_driver:
     path: ../pkg/db_driver/
+  ai_agent:
+    path: ../pkg/ai_agent/
+  js_sandbox:
+    path: ../pkg/js_sandbox/
+  dynamic_widget:
+    path: ../pkg/dynamic_widget/
+  quickjs_engine: ^0.1.6
   objectbox: ^5.0.4
   objectbox_flutter_libs: any
   flutter_riverpod: 3.0.3

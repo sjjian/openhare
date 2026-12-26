@@ -87,11 +87,12 @@ class SessionRepoImpl extends SessionRepo {
 
   @override
   SessionId newSession() {
+    final sessions = _sessions;
     final sessionId = _sessionBox.put(SessionStorage());
     final session = _sessionBox.get(sessionId);
     // 更新缓存, 理论上不会为空
     if (session != null) {
-      _sessions.add(session);
+      sessions.add(session);
     }
     return SessionId(value: sessionId);
   }

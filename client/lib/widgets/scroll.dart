@@ -15,9 +15,9 @@ class KeepOffestScrollController extends ScrollController {
     // 滚动时自动保存 offset
     addListener(_saveOffset);
 
-    // 恢复 offset
+    // 恢复 offset；列表重建瞬间可能存在多个 position，此时跳过避免断言。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (hasClients) jumpTo(_savedOffset);
+      if (positions.length == 1) jumpTo(_savedOffset);
     });
   }
 

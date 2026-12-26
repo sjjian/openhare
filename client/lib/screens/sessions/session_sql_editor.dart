@@ -70,18 +70,12 @@ class SQLEditor extends ConsumerWidget {
     );
 
     if (barModel != null) {
-      final SingleActivator? execute = settingService
-          .getShortcutModel(KeyboardShortcut.sqlExecute)
-          .toSingleActivator();
+      final SingleActivator? execute = settingService.getShortcutModel(KeyboardShortcut.sqlExecute).toSingleActivator();
       final SingleActivator? executeAdd = settingService
           .getShortcutModel(KeyboardShortcut.sqlExecuteAdd)
           .toSingleActivator();
-      final SingleActivator? explain = settingService
-          .getShortcutModel(KeyboardShortcut.sqlExplain)
-          .toSingleActivator();
-      final SingleActivator? export = settingService
-          .getShortcutModel(KeyboardShortcut.sqlExport)
-          .toSingleActivator();
+      final SingleActivator? explain = settingService.getShortcutModel(KeyboardShortcut.sqlExplain).toSingleActivator();
+      final SingleActivator? export = settingService.getShortcutModel(KeyboardShortcut.sqlExport).toSingleActivator();
       editor = CallbackShortcuts(
         bindings: {
           if (execute != null)

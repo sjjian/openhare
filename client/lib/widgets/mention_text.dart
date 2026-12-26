@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:client/widgets/const.dart';
+import 'package:client/widgets/floating_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -567,6 +569,13 @@ class MentionTextField extends StatefulWidget {
   final MentionCandidatesBuilder? mentionCandidatesBuilder;
   final MentionItemBuilder? mentionItemBuilder;
 
+  /// 可选：把补全浮窗锚定到外部容器（通常是输入框外壳）上方并保持同宽。
+  final LayerLink? mentionOverlayLink;
+  final GlobalKey? mentionOverlayAnchorKey;
+
+  /// 可选：输入框上方浮窗的标题区域。
+  final Widget? mentionOverlayHeader;
+
   const MentionTextField({
     super.key,
     required this.controller,
@@ -585,6 +594,9 @@ class MentionTextField extends StatefulWidget {
     this.autofocus = false,
     this.mentionCandidatesBuilder,
     this.mentionItemBuilder,
+    this.mentionOverlayLink,
+    this.mentionOverlayAnchorKey,
+    this.mentionOverlayHeader,
   });
 
   @override
@@ -855,8 +867,104 @@ class _MentionTextFieldState extends State<MentionTextField> {
     );
   }
 
+  Widget _buildCandidateList(BuildContext context, {required bool docked}) {
+    final query = widget.controller.mentionState.value?.query ?? '';
+    final itemBuilder = widget.mentionItemBuilder ?? _defaultMentionItem;
+    final theme = Theme.of(context);
+    return ValueListenableBuilder<int>(
+      valueListenable: _selectedIndex,
+      builder: (context, selected, _) {
+        final surface = theme.colorScheme.surfaceContainer; // mention text 提示窗口选中项背景色
+        return ListView(
+          padding: docked ? const EdgeInsets.fromLTRB(kSpacingTiny, 0, kSpacingTiny, kSpacingTiny) : EdgeInsets.zero,
+          shrinkWrap: true,
+          children: [
+            for (int i = 0; i < _candidates.length; i++)
+              _buildCandidateRow(
+                context,
+                index: i,
+                query: query,
+                selected: i == selected,
+                surface: surface,
+                itemBuilder: itemBuilder,
+                docked: docked,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCandidateRow(
+    BuildContext context, {
+    required int index,
+    required String query,
+    required bool selected,
+    required Color surface,
+    required MentionItemBuilder itemBuilder,
+    required bool docked,
+  }) {
+    final theme = Theme.of(context);
+    final candidate = _candidates[index];
+    void onTap() {
+      widget.controller.insertMention(candidate.label);
+      _hideOverlay();
+    }
+
+    final content = Align(
+      alignment: Alignment.centerLeft,
+      child: itemBuilder(context, candidate, query),
+    );
+    if (!docked) {
+      return InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 32,
+          color: selected ? surface : null,
+          child: content,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 1),
+      child: Material(
+        color: selected ? surface : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          hoverColor: theme.colorScheme.surfaceContainerLow,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: content,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDockedPanel(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.mentionOverlayHeader != null) widget.mentionOverlayHeader!,
+        Flexible(child: _buildCandidateList(context, docked: true)),
+      ],
+    );
+  }
+
   Widget _buildOverlay(BuildContext context) {
     if (_candidates.isEmpty) return const SizedBox.shrink();
+
+    if (widget.mentionOverlayLink != null && widget.mentionOverlayAnchorKey != null) {
+      return FloatingPanelOverlay(
+        link: widget.mentionOverlayLink!,
+        anchorKey: widget.mentionOverlayAnchorKey!,
+        onDismiss: _hideOverlay,
+        child: _buildDockedPanel(context),
+      );
+    }
 
     final RenderBox? box = _inputKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return const SizedBox.shrink();
@@ -875,8 +983,6 @@ class _MentionTextFieldState extends State<MentionTextField> {
     if (left + menuWidth > screen.width) left = screen.width - menuWidth - 8;
     if (left < 8) left = 8;
 
-    final query = widget.controller.mentionState.value?.query ?? '';
-    final itemBuilder = widget.mentionItemBuilder ?? _defaultMentionItem;
     final theme = Theme.of(context);
 
     return Stack(
@@ -901,30 +1007,7 @@ class _MentionTextFieldState extends State<MentionTextField> {
                   ),
                 ],
               ),
-              child: ValueListenableBuilder<int>(
-                valueListenable: _selectedIndex,
-                builder: (context, selected, _) {
-                  final surface = theme.colorScheme.surfaceContainer; // mention text 提示窗口选中项背景色
-                  return ListView(
-                    padding: EdgeInsets.zero,
-                    shrinkWrap: true,
-                    children: [
-                      for (int i = 0; i < _candidates.length; i++)
-                        InkWell(
-                          onTap: () {
-                            widget.controller.insertMention(_candidates[i].label);
-                            _hideOverlay();
-                          },
-                          child: Container(
-                            height: itemHeight,
-                            color: i == selected ? surface : null,
-                            child: itemBuilder(context, _candidates[i], query),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
+              child: _buildCandidateList(context, docked: false),
             ),
           ),
         ),

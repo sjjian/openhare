@@ -28,6 +28,11 @@ class InstancesServices extends _$InstancesServices {
     return repo.getInstanceById(instanceId);
   }
 
+  InstanceModel? getInstanceByName(String name) {
+    final repo = ref.read(instanceRepoProvider);
+    return repo.getInstanceByName(name);
+  }
+
   void updateInstance(InstanceModel instance) {
     final repo = ref.read(instanceRepoProvider);
     repo.update(instance);
