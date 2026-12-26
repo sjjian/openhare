@@ -373,7 +373,6 @@ class SessionOpBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     SessionOpBarModel? model = ref.watch(sessionOpBarProvider);
-    final sessionDrawer = ref.watch(sessionDrawerProvider);
     if (model == null) {
       return Container(
         constraints: BoxConstraints(maxHeight: height),
@@ -388,29 +387,6 @@ class SessionOpBar extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(width: 2), // 将分割线与code editor linenumber 的分割线对齐
-          RectangleIconButton(
-            size: kIconButtonSizeMedium,
-            iconSize: kIconSizeMedium - 2, // 将icon调小点，与其他icon视觉上大小类似
-            padding: 4,
-            tooltip: AppLocalizations.of(context)!.button_tooltip_metadata_tree,
-            icon: Icons.account_tree_outlined,
-            backgroundColor: sessionDrawer.isMetadataTreeOpen
-                ? Theme.of(context)
-                      .colorScheme
-                      .primaryContainer // 元数据tree页面 icon 背景色
-                : null,
-            onPressed: () {
-              ref.read(sessionDrawerServicesProvider(sessionDrawer.sessionId).notifier).toggleMetadataTree();
-            },
-          ),
-          divider(context),
-          // schema list
-          SchemaBar(
-            instanceId: model.instanceId,
-            connId: model.connId,
-            disable: !SQLConnectState.isIdle(model.state),
-            currentSchema: model.currentSchema,
-          ),
           // connect
           connectWidget(context, ref, model),
           // execute
@@ -427,7 +403,15 @@ class SessionOpBar extends ConsumerWidget {
             icon: Icons.keyboard_rounded,
             onPressed: () => showSqlEditorShortcutsDialog(context, ref),
           ),
-          const Expanded(child: SessionDrawerBar()),
+          // schema list
+          SchemaBar(
+            instanceId: model.instanceId,
+            connId: model.connId,
+            disable: !SQLConnectState.isIdle(model.state),
+            currentSchema: model.currentSchema,
+          ),
+          const Spacer(),
+          const SessionDrawerBar(),
         ],
       ),
     );
@@ -785,29 +769,43 @@ class SessionDrawerBar extends ConsumerWidget {
     final model = ref.watch(sessionDrawerProvider);
     final services = ref.read(sessionDrawerServicesProvider(model.sessionId).notifier);
     return Row(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const Spacer(),
         if (model.isRightPageOpen) ...[
+          RectangleIconButton.medium(
+            tooltip: AppLocalizations.of(context)!.button_tooltip_metadata_tree,
+            icon: Icons.account_tree_outlined,
+            backgroundColor: model.drawerPage == DrawerPage.metadataTree
+                ? Theme.of(context)
+                      .colorScheme
+                      .primaryContainer // 元数据tree页面 icon 背景色
+                : null,
+            onPressed: () => services.goToTree(),
+          ),
           RectangleIconButton.medium(
             tooltip: AppLocalizations.of(context)!.button_tooltip_sql_result,
             icon: Icons.article_outlined,
-            backgroundColor: Theme.of(context).colorScheme.primaryContainer, // 结果页面 icon 背景色
+            backgroundColor: model.drawerPage == DrawerPage.sqlResult
+                ? Theme.of(context)
+                      .colorScheme
+                      .primaryContainer // 结果页面 icon 背景色
+                : null,
             onPressed: () {
               services.showSQLResult();
             },
           ),
           const SizedBox(width: kSpacingSmall),
           RectangleIconButton.medium(
-            icon: model.isRightPageOpen ? Icons.menu : Icons.menu_open,
+            icon: Icons.menu,
             iconColor: Theme.of(context).colorScheme.onSurface, // 关闭drawer页面 icon 颜色
             onPressed: () => services.hideRightPage(),
           ),
         ],
         if (!model.isRightPageOpen)
           RectangleIconButton.medium(
-            icon: model.isRightPageOpen ? Icons.menu : Icons.menu_open,
+            icon: Icons.menu_open,
             iconColor: Theme.of(context).colorScheme.onSurface, // 打开drawer页面 icon 颜色
             onPressed: () => services.showRightPage(),
           ),

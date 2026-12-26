@@ -17,7 +17,6 @@ class SessionController {
   // split
   final SplitViewController editorResultSplitViewCtrl;
   final SplitViewController rightSidebarSplitViewCtrl;
-  final SplitViewController leftSidebarSplitViewCtrl;
   final SplitViewController metadataDetailSplitViewCtrl;
 
   // sql editor
@@ -32,7 +31,6 @@ class SessionController {
   SessionController({
     required this.editorResultSplitViewCtrl,
     required this.rightSidebarSplitViewCtrl,
-    required this.leftSidebarSplitViewCtrl,
     required this.metadataDetailSplitViewCtrl,
     required this.sqlEditorController,
     required this.sqlEditorScrollController,
@@ -55,7 +53,6 @@ class SessionController {
     final controller = SessionController(
       editorResultSplitViewCtrl: SplitViewController(secondSize: 500, firstMinSize: 100, secondMinSize: 140),
       rightSidebarSplitViewCtrl: SplitViewController(secondSize: 400, firstMinSize: 300, secondMinSize: 360),
-      leftSidebarSplitViewCtrl: SplitViewController(secondSize: 220, firstMinSize: 720, secondMinSize: 200),
       metadataDetailSplitViewCtrl: SplitViewController(
         secondSize: 0,
         firstMinSize: 80,
@@ -82,7 +79,6 @@ class SessionController {
     if (cache.containsKey(sessionId)) {
       cache[sessionId]!.editorResultSplitViewCtrl.dispose();
       cache[sessionId]!.rightSidebarSplitViewCtrl.dispose();
-      cache[sessionId]!.leftSidebarSplitViewCtrl.dispose();
       cache[sessionId]!.metadataDetailSplitViewCtrl.dispose();
       // sql editor
       cache[sessionId]!.sqlEditorController.dispose();

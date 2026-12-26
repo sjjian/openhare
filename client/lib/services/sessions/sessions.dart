@@ -265,11 +265,6 @@ class SessionOpBarNotifier extends _$SessionOpBarNotifier {
       return null;
     }
 
-    SessionDrawerModel? sessionDrawer = ref.watch(sessionDrawerProvider);
-    if (sessionDrawer == null) {
-      return null;
-    }
-
     // Watch task overview to get running task count for auto refresh
     final taskOverview = ref.watch(taskOverviewServiceProvider);
     final runningTaskCount = taskOverview.runningTasks.length;
@@ -282,7 +277,6 @@ class SessionOpBarNotifier extends _$SessionOpBarNotifier {
       connId: session.connId,
       state: session.connState,
       currentSchema: session.currentSchema,
-      isRightPageOpen: sessionDrawer.isRightPageOpen,
       runningTaskCount: runningTaskCount,
       codeSaveTime: session.codeSaveTime,
     );

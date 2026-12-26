@@ -126,21 +126,25 @@ abstract class SessionOpBarModel with _$SessionOpBarModel {
     ConnId? connId,
     required SQLConnectState? state,
     DatabaseRef? currentSchema,
-    required bool isRightPageOpen,
     required int runningTaskCount,
     DateTime? codeSaveTime,
   }) = _SessionOpBarModel;
+}
+
+enum DrawerPage {
+  metadataTree,
+  sqlResult,
 }
 
 @freezed
 abstract class SessionDrawerModel with _$SessionDrawerModel {
   const factory SessionDrawerModel({
     required SessionId sessionId,
+    required DrawerPage drawerPage,
     required BaseQueryValue? sqlResult,
     required BaseQueryColumn? sqlColumn,
     required bool showRecord,
     required bool isRightPageOpen,
-    required bool isMetadataTreeOpen,
   }) = _SessionDrawerModel;
 }
 
@@ -149,7 +153,6 @@ abstract class SessionSplitViewModel with _$SessionSplitViewModel {
   const factory SessionSplitViewModel({
     required SplitViewController editorResultSplitViewCtrl,
     required SplitViewController rightSidebarSplitViewCtrl,
-    required SplitViewController leftSidebarSplitViewCtrl,
   }) = _SessionSplitViewModel;
 }
 

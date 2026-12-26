@@ -27,24 +27,21 @@ class SessionBodyPage extends ConsumerWidget {
           child: Container(
             alignment: Alignment.topLeft,
             child: SplitView(
-              controller: sessionController.leftSidebarSplitViewCtrl,
-              reverse: true,
-              showSecond: sessionDrawer.isMetadataTreeOpen,
-              second: const SessionDrawerMetadata(),
+              controller: sessionController.rightSidebarSplitViewCtrl,
+              showSecond: sessionDrawer.isRightPageOpen,
+              second: switch (sessionDrawer.drawerPage) {
+                DrawerPage.metadataTree => const SessionDrawerMetadata(),
+                DrawerPage.sqlResult => const SessionDrawerSqlResult(),
+              },
               first: SplitView(
-                controller: sessionController.rightSidebarSplitViewCtrl,
-                showSecond: sessionDrawer.isRightPageOpen,
-                second: const SessionDrawerSqlResult(),
-                first: SplitView(
-                  controller: sessionController.editorResultSplitViewCtrl,
-                  axis: Axis.vertical,
-                  second: const SqlResultTables(),
-                  first: SQLEditor(
-                    key: ValueKey(sessionController.sqlEditorController),
-                    codeController: sessionController.sqlEditorController,
-                    scrollController: sessionController.sqlEditorScrollController,
-                    horizontalScrollController: sessionController.sqlEditorHorizontalScrollController,
-                  ),
+                controller: sessionController.editorResultSplitViewCtrl,
+                axis: Axis.vertical,
+                second: const SqlResultTables(),
+                first: SQLEditor(
+                  key: ValueKey(sessionController.sqlEditorController),
+                  codeController: sessionController.sqlEditorController,
+                  scrollController: sessionController.sqlEditorScrollController,
+                  horizontalScrollController: sessionController.sqlEditorHorizontalScrollController,
                 ),
               ),
             ),
