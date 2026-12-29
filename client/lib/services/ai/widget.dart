@@ -1,13 +1,12 @@
 import 'dart:convert';
 
 import 'package:ai_agent/ai_agent.dart';
-import 'package:client/models/ai_chat_tools.dart';
-import 'package:client/services/ai/tools.dart';
+import 'package:client/models/ai_tools.dart';
 import 'package:dynamic_widget/dynamic_widget.dart';
 import 'package:uuid/uuid.dart';
 
-class AIChatWidgetDisplay {
-  const AIChatWidgetDisplay({
+class AIWidgetDisplay {
+  const AIWidgetDisplay({
     this.byOwnerMessageIndex = const {},
     this.hiddenUpdateMessageIndices = const {},
   });
@@ -25,7 +24,7 @@ String widgetIdOfMeta(Map<String, Object?> meta) => '${meta['widgetId'] ?? ''}'.
 ShowWidgetToolInputModel parseAndNormalizeWidgetInput(Map<String, Object?> args) {
   try {
     final encoded = jsonEncode(args);
-    if (utf8.encode(encoded).length > kAIChatWidgetMaxPayloadBytes) {
+    if (utf8.encode(encoded).length > kAIWidgetMaxPayloadBytes) {
       throw const DynamicWidgetValidationException(
         'Widget payload is too large (max 256KB).',
       );
@@ -83,7 +82,7 @@ ShowWidgetToolInputModel parseAndNormalizeWidgetInput(Map<String, Object?> args)
 }
 
 /// Replays show_widget meta JSON documents in visible message order.
-AIChatWidgetDisplay resolveWidgetDisplay(List<AgentMessage> messages) {
+AIWidgetDisplay resolveWidgetDisplay(List<AgentMessage> messages) {
   final owners = <String, int>{};
   final latest = <String, Map<String, Object?>>{};
   final hiddenUpdates = <int>{};
@@ -116,7 +115,7 @@ AIChatWidgetDisplay resolveWidgetDisplay(List<AgentMessage> messages) {
     final meta = latest[entry.key];
     if (meta != null) byOwner[entry.value] = meta;
   }
-  return AIChatWidgetDisplay(
+  return AIWidgetDisplay(
     byOwnerMessageIndex: byOwner,
     hiddenUpdateMessageIndices: hiddenUpdates,
   );

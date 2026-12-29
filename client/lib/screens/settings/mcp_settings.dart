@@ -1,8 +1,7 @@
 import 'package:client/l10n/app_localizations.dart';
-import 'package:client/models/ai_chat_permission.dart';
+import 'package:client/models/ai_permission.dart';
 import 'package:client/models/ai_config.dart';
-import 'package:client/repositories/ai/permission.dart';
-import 'package:client/screens/ai_chat/permission_ui.dart';
+import 'package:client/screens/ai_agent/permission_ui.dart';
 import 'package:client/services/ai/mcp.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
@@ -62,14 +61,14 @@ class _MCPSettingPageState extends ConsumerState<MCPSettingPage> {
     }
   }
 
-  bool _isAllowed(McpConfigModel config, AIChatPermissionAction action) {
-    return resolveAIChatPermission(
+  bool _isAllowed(McpConfigModel config, AIPermissionAction action) {
+    return resolveAIPermission(
           policy: config.permissions,
-          type: AIChatPermissionTypes.toolCall,
+          type: AIPermissionTypes.toolCall,
           action: action,
-          mode: AIChatPermissionMode.headless,
+          mode: AIPermissionMode.headless,
         ) ==
-        AIChatPermissionDecision.allow;
+        AIPermissionDecision.allow;
   }
 
   @override
@@ -198,7 +197,7 @@ class _MCPSettingPageState extends ConsumerState<MCPSettingPage> {
           Wrap(
             spacing: kSpacingMedium,
             children: [
-              for (final action in AIChatPermissionAction.values)
+              for (final action in AIPermissionAction.values)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -207,20 +206,18 @@ class _MCPSettingPageState extends ConsumerState<MCPSettingPage> {
                       onChanged: _busy
                           ? null
                           : (checked) {
-                              final next = withPermissionRule(
+                              final next = withAIPermissionRule(
                                 _config.permissions,
-                                AIChatPermissionRuleModel(
-                                  permissionTypeId: AIChatPermissionTypes.toolCall.id,
+                                AIPermissionRuleModel(
+                                  permissionTypeId: AIPermissionTypes.toolCall.id,
                                   action: action,
-                                  decision: checked == true
-                                      ? AIChatPermissionDecision.allow
-                                      : AIChatPermissionDecision.deny,
+                                  decision: checked == true ? AIPermissionDecision.allow : AIPermissionDecision.deny,
                                 ),
                               );
                               setState(() => _config = _config.copyWith(permissions: next));
                             },
                     ),
-                    Text(aiChatPermissionActionLabel(l10n, action), style: theme.textTheme.bodySmall),
+                    Text(aiPermissionActionLabel(l10n, action), style: theme.textTheme.bodySmall),
                   ],
                 ),
             ],

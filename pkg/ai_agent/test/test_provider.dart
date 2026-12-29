@@ -2,11 +2,14 @@ import 'package:ai_agent/ai_agent.dart';
 
 /// Scripted provider for agent-loop tests.
 class ScriptedProvider extends LlmProvider {
-  ScriptedProvider(this.turns);
+  ScriptedProvider(this.turns, {this.contextWindowTokens = LlmUsage.contextWindowTokens});
 
   final List<List<LlmEvent>> turns;
   final List<LlmRequest> requests = [];
   int _index = 0;
+
+  @override
+  final int contextWindowTokens;
 
   @override
   String get name => 'scripted';

@@ -3,14 +3,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ai_agent/ai_agent.dart';
-import 'package:client/models/ai_chat.dart';
-import 'package:client/repositories/ai/session.dart';
+import 'package:client/models/ai_session.dart';
+import 'package:client/repositories/ai/agent.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 Future<void> _appendConversation(
-  AIChatMessageStore store,
-  AIChatSessionId id,
+  AIAgentTranscriptStore store,
+  AISessionId id,
   Conversation conversation,
 ) async {
   for (final message in conversation.messages) {
@@ -20,11 +20,11 @@ Future<void> _appendConversation(
 
 void main() {
   late Directory temp;
-  late AIChatMessageStore store;
+  late AIAgentTranscriptStore store;
 
   setUp(() async {
-    temp = await Directory.systemTemp.createTemp('openhare_ai_chat_test');
-    store = AIChatMessageStore(directory: temp);
+    temp = await Directory.systemTemp.createTemp('openhare_ai_transcript_test');
+    store = AIAgentTranscriptStore(directory: temp);
   });
 
   tearDown(() async {
@@ -34,7 +34,7 @@ void main() {
   });
 
   test('writes, reads and deletes a JSONL transcript file', () async {
-    final id = const AIChatSessionId(value: 42);
+    final id = const AISessionId(value: 42);
     final imageBytes = Uint8List.fromList([9, 8, 7]);
     final conversation = Conversation()
       ..addUser(
@@ -59,7 +59,7 @@ void main() {
   });
 
   test('transcript JSONL keeps message and tool result data', () async {
-    final id = const AIChatSessionId(value: 12);
+    final id = const AISessionId(value: 12);
     await store.appendMessage(
       id,
       const AgentMessage.tool(
@@ -79,7 +79,7 @@ void main() {
   });
 
   test('appends new messages without rewriting existing JSONL records', () async {
-    final id = const AIChatSessionId(value: 8);
+    final id = const AISessionId(value: 8);
     await store.appendMessage(
       id,
       const AgentMessage.user(text: 'first'),
@@ -97,12 +97,12 @@ void main() {
     expect(secondContent.startsWith(firstContent), isTrue);
     expect(secondLines.length, greaterThan(firstLineCount));
 
-    final reloaded = AIChatMessageStore(directory: temp).readSync(id);
+    final reloaded = AIAgentTranscriptStore(directory: temp).readSync(id);
     expect(reloaded.whereType<AgentUserMessage>().map((m) => m.text).toList(), ['first', 'second']);
   });
 
   test('compaction message rebuilds the derived LLM context', () async {
-    final id = const AIChatSessionId(value: 9);
+    final id = const AISessionId(value: 9);
     final conversation = Conversation()
       ..addUser('q1')
       ..addAssistantLlm(const LlmMessage.assistant('a1'))
@@ -119,7 +119,7 @@ void main() {
     expect(after.startsWith(before), isTrue);
     expect(after, contains('"role":"compact"'));
 
-    final reloaded = AIChatMessageStore(directory: temp).readSync(id);
+    final reloaded = AIAgentTranscriptStore(directory: temp).readSync(id);
     expect(reloaded.length, 4);
     expect((reloaded.last as AgentCompactMessage).summary, 'summary');
     final loadedConversation = Conversation(reloaded);
@@ -130,7 +130,7 @@ void main() {
   });
 
   test('delete removes transcript file', () async {
-    final id = const AIChatSessionId(value: 10);
+    final id = const AISessionId(value: 10);
     await store.appendMessage(
       id,
       const AgentMessage.user(text: 'hi'),
@@ -143,7 +143,7 @@ void main() {
   });
 
   test('missing or corrupt transcript falls back safely', () async {
-    final id = const AIChatSessionId(value: 7);
+    final id = const AISessionId(value: 7);
     expect(store.readSync(id), isEmpty);
 
     await File(p.join(temp.path, '7.jsonl')).writeAsString('not-json\n');
@@ -152,10 +152,10 @@ void main() {
   });
 
   test('skips malformed JSONL lines and keeps valid records', () async {
-    final id = const AIChatSessionId(value: 11);
+    final id = const AISessionId(value: 11);
     final valid = jsonEncode(const AgentMessage.user(text: 'ok').toJson());
     await File(p.join(temp.path, '11.jsonl')).writeAsString('$valid\nnot-json\n$valid\n');
-    final loaded = AIChatMessageStore(directory: temp).readSync(id);
+    final loaded = AIAgentTranscriptStore(directory: temp).readSync(id);
     expect(loaded.whereType<AgentUserMessage>().map((m) => m.text).toList(), ['ok', 'ok']);
   });
 }

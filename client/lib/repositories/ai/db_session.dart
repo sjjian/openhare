@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:client/models/ai_chat.dart';
+import 'package:client/models/ai_session.dart';
 import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/models/sql_result_detail.dart';
@@ -10,12 +10,12 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'db_session.g.dart';
 
-/// One live database session owned by an AI chat session.
+/// One live database session owned by an AI session.
 ///
 /// Like [SessionConn] for SQL editor sessions, this is a composition wrapper
 /// around the underlying instance/connection resource.
-class AIChatDbSession {
-  AIChatDbSession({
+class AIDBSession {
+  AIDBSession({
     required this.id,
     required InstanceModel instance,
     DatabaseRef? schema,
@@ -33,7 +33,7 @@ class AIChatDbSession {
   String? get error => conn.errorMsg;
   bool get isConnected => conn.conn2 != null && SQLConnectState.isConnected(conn.state);
 
-  AIChatDbSessionModel toModel() => AIChatDbSessionModel(
+  AIDBSessionModel toModel() => AIDBSessionModel(
     id: id,
     instanceId: instanceId,
     instanceName: instanceName,
@@ -56,7 +56,7 @@ class AIChatDbSession {
     if (pending != null) {
       await pending;
       if (isConnected) return;
-      throw const AIChatDbException('session_not_connected', 'Database session is not connected.');
+      throw const AIDBException('session_not_connected', 'Database session is not connected.');
     }
     final future = connect(onChanged: onChanged);
     _connecting = future;
@@ -66,7 +66,7 @@ class AIChatDbSession {
       if (identical(_connecting, future)) _connecting = null;
     }
     if (!isConnected) {
-      throw const AIChatDbException('session_not_connected', 'Database session is not connected.');
+      throw const AIDBException('session_not_connected', 'Database session is not connected.');
     }
   }
 
@@ -89,9 +89,9 @@ class _QueryJob {
 class _SessionDbState {
   _SessionDbState(this.sessionId, this.onChanged);
 
-  final AIChatSessionId sessionId;
+  final AISessionId sessionId;
   void Function()? onChanged;
-  final Map<SessionId, AIChatDbSession> sessions = {};
+  final Map<SessionId, AIDBSession> sessions = {};
   final Map<int, SQLResultDetailModel> queries = {};
   final Map<int, _QueryJob> jobs = {};
   int nextSessionId = 1;
@@ -101,61 +101,61 @@ class _SessionDbState {
   void notify() => onChanged?.call();
 }
 
-class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
-  final Map<AIChatSessionId, _SessionDbState> _states = {};
+class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
+  final Map<AISessionId, _SessionDbState> _states = {};
 
-  _SessionDbState _stateFor(AIChatSessionId sessionId) {
+  _SessionDbState _stateFor(AISessionId sessionId) {
     return _states.putIfAbsent(sessionId, () => _SessionDbState(sessionId, null));
   }
 
   @override
-  void ensureSession(AIChatSessionId sessionId, {void Function()? onChanged}) {
+  void ensureSession(AISessionId sessionId, {void Function()? onChanged}) {
     final state = _stateFor(sessionId);
     if (onChanged != null) state.onChanged = onChanged;
   }
 
   @override
-  List<AIChatDbSessionModel> getDbSessions(AIChatSessionId sessionId) {
+  List<AIDBSessionModel> getDbSessions(AISessionId sessionId) {
     final state = _states[sessionId];
     if (state == null) return const [];
     return [for (final session in state.sessions.values) session.toModel()];
   }
 
   @override
-  AIChatDbSessionModel? getDbSession(AIChatSessionId sessionId, SessionId dbSessionId) {
+  AIDBSessionModel? getDbSession(AISessionId sessionId, SessionId dbSessionId) {
     return _states[sessionId]?.sessions[dbSessionId]?.toModel();
   }
 
-  AIChatDbSession _requireSession(_SessionDbState state, SessionId dbSessionId) {
+  AIDBSession _requireSession(_SessionDbState state, SessionId dbSessionId) {
     final session = state.sessions[dbSessionId];
     if (session == null) {
-      throw AIChatDbException('session_not_found', 'Unknown database session: ${dbSessionId.value}');
+      throw AIDBException('session_not_found', 'Unknown database session: ${dbSessionId.value}');
     }
     return session;
   }
 
-  void _onSessionChanged(AIChatSessionId sessionId, SessionId dbSessionId) {
+  void _onSessionChanged(AISessionId sessionId, SessionId dbSessionId) {
     final state = _states[sessionId];
     if (state == null || !state.sessions.containsKey(dbSessionId)) return;
     state.notify();
   }
 
   @override
-  Future<AIChatDbSessionModel> openSession(
-    AIChatSessionId sessionId, {
+  Future<AIDBSessionModel> openSession(
+    AISessionId sessionId, {
     required InstanceModel instance,
     DatabaseRef? schema,
   }) async {
     final state = _stateFor(sessionId);
     if (state.disposed) {
-      throw const AIChatDbException('session_disposed', 'AI chat session database state has been disposed.');
+      throw const AIDBException('session_disposed', 'AI session database state has been disposed.');
     }
     for (final existing in state.sessions.values) {
       if (existing.instanceId.value == instance.id.value && existing.schema == schema) {
         return existing.toModel();
       }
     }
-    final session = AIChatDbSession(
+    final session = AIDBSession(
       id: SessionId(value: state.nextSessionId++),
       instance: instance,
       schema: schema,
@@ -168,32 +168,32 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
       return session.toModel();
     } catch (error) {
       _onSessionChanged(sessionId, session.id);
-      throw AIChatDbException('session_connect_failed', '$error');
+      throw AIDBException('session_connect_failed', '$error');
     }
   }
 
   @override
-  Future<void> reconnectSession(AIChatSessionId sessionId, SessionId dbSessionId) async {
+  Future<void> reconnectSession(AISessionId sessionId, SessionId dbSessionId) async {
     final state = _stateFor(sessionId);
     final session = state.sessions[dbSessionId];
     if (session == null) {
-      throw const AIChatDbException('session_not_found', 'Unknown database session.');
+      throw const AIDBException('session_not_found', 'Unknown database session.');
     }
     try {
       await session.connect(onChanged: () => _onSessionChanged(sessionId, session.id));
       _onSessionChanged(sessionId, session.id);
     } catch (error) {
       _onSessionChanged(sessionId, session.id);
-      throw AIChatDbException('session_connect_failed', '$error');
+      throw AIDBException('session_connect_failed', '$error');
     }
   }
 
   @override
-  Future<void> closeSession(AIChatSessionId sessionId, SessionId dbSessionId) async {
+  Future<void> closeSession(AISessionId sessionId, SessionId dbSessionId) async {
     final state = _stateFor(sessionId);
     final session = state.sessions[dbSessionId];
     if (session == null) {
-      throw const AIChatDbException('session_not_found', 'Unknown database session.');
+      throw const AIDBException('session_not_found', 'Unknown database session.');
     }
     for (final job in state.jobs.values) {
       if (job.dbSessionId == dbSessionId) {
@@ -206,8 +206,8 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
   }
 
   @override
-  Future<AIChatDbSessionModel> setSessionSchema(
-    AIChatSessionId sessionId,
+  Future<AIDBSessionModel> setSessionSchema(
+    AISessionId sessionId,
     SessionId dbSessionId,
     String schemaText,
   ) async {
@@ -221,12 +221,12 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
   }
 
   @override
-  SQLResultDetailModel runQuery(AIChatSessionId sessionId, SessionId dbSessionId, String sql) {
+  SQLResultDetailModel runQuery(AISessionId sessionId, SessionId dbSessionId, String sql) {
     final state = _stateFor(sessionId);
     final session = _requireSession(state, dbSessionId);
     final trimmed = sql.trim();
     if (trimmed.isEmpty) {
-      throw const AIChatDbException('sql_empty', 'SQL statement is empty.');
+      throw const AIDBException('sql_empty', 'SQL statement is empty.');
     }
     final queryValue = state.nextQueryId++;
     final model = SQLResultDetailModel(
@@ -244,7 +244,7 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
 
   Future<void> _executeQuery(
     _SessionDbState state,
-    AIChatDbSession session,
+    AIDBSession session,
     _QueryJob job,
   ) async {
     final sessionId = state.sessionId;
@@ -257,7 +257,7 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
     Duration? duration;
     try {
       if (state.disposed) {
-        throw const AIChatDbException('cancelled', 'AI chat session database state has been disposed.');
+        throw const AIDBException('cancelled', 'AI session database state has been disposed.');
       }
       if (job.cancelRequested) {
         _markQueryCancelled(state, job);
@@ -282,7 +282,7 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
     } on QueryCancelledException {
       _markQueryCancelled(state, job, duration: duration);
       return;
-    } on AIChatDbException catch (error) {
+    } on AIDBException catch (error) {
       failedCode = error.code;
       failedMessage = error.message;
     } catch (error) {
@@ -332,19 +332,19 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
     state.notify();
   }
 
-  SQLResultDetailModel _requireQuery(AIChatSessionId sessionId, int queryId) {
+  SQLResultDetailModel _requireQuery(AISessionId sessionId, int queryId) {
     final query = _states[sessionId]?.queries[queryId];
     if (query == null) {
-      throw AIChatDbException('query_not_found', 'Unknown query: $queryId');
+      throw AIDBException('query_not_found', 'Unknown query: $queryId');
     }
     return query;
   }
 
   @override
-  SQLResultDetailModel queryOf(AIChatSessionId sessionId, int queryId) => _requireQuery(sessionId, queryId);
+  SQLResultDetailModel queryOf(AISessionId sessionId, int queryId) => _requireQuery(sessionId, queryId);
 
   @override
-  List<SQLResultDetailModel> listQueries(AIChatSessionId sessionId, {SessionId? dbSessionId}) {
+  List<SQLResultDetailModel> listQueries(AISessionId sessionId, {SessionId? dbSessionId}) {
     final queries = _states[sessionId]?.queries.values ?? const <SQLResultDetailModel>[];
     if (dbSessionId == null) return queries.toList(growable: false);
     return [
@@ -355,7 +355,7 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
 
   @override
   Future<SQLResultDetailModel> waitQuery(
-    AIChatSessionId sessionId,
+    AISessionId sessionId,
     int queryId, {
     int timeoutMs = 30000,
   }) async {
@@ -377,26 +377,26 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
   }
 
   @override
-  BaseQueryResult? queryResult(AIChatSessionId sessionId, int queryId) {
+  BaseQueryResult? queryResult(AISessionId sessionId, int queryId) {
     final model = _requireQuery(sessionId, queryId);
     if (model.state == SQLExecuteState.error) {
-      throw AIChatDbException(
+      throw AIDBException(
         'query_failed',
         model.error ?? 'Query failed.',
         data: {'errorCode': model.errorCode},
       );
     }
     if (model.state == SQLExecuteState.cancel) {
-      throw const AIChatDbException('query_cancelled', 'Query was cancelled.');
+      throw const AIDBException('query_cancelled', 'Query was cancelled.');
     }
     if (model.state != SQLExecuteState.done) {
-      throw AIChatDbException('query_not_done', 'Query is not finished yet.', data: {'state': model.state.name});
+      throw AIDBException('query_not_done', 'Query is not finished yet.', data: {'state': model.state.name});
     }
     return model.data;
   }
 
   @override
-  void cancelQuery(AIChatSessionId sessionId, int queryId) {
+  void cancelQuery(AISessionId sessionId, int queryId) {
     _requireQuery(sessionId, queryId);
     final state = _stateFor(sessionId);
     final job = state.jobs[queryId];
@@ -420,7 +420,7 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
   }
 
   @override
-  Future<void> disposeSession(AIChatSessionId sessionId) async {
+  Future<void> disposeSession(AISessionId sessionId) async {
     final state = _states.remove(sessionId);
     if (state == null) return;
     state.disposed = true;
@@ -446,8 +446,8 @@ class AIChatDbSessionsRepoImpl implements AIChatDbSessionsRepo {
 }
 
 @Riverpod(keepAlive: true)
-AIChatDbSessionsRepo aiChatDbSessionsRepo(Ref ref) {
-  final repo = AIChatDbSessionsRepoImpl();
+AIDBSessionsRepo aiDBSessionsRepo(Ref ref) {
+  final repo = AIDBSessionsRepoImpl();
   ref.onDispose(() {
     unawaited(repo.disposeAll());
   });

@@ -1,9 +1,9 @@
 import 'package:client/l10n/app_localizations.dart';
-import 'package:client/models/ai_chat.dart';
+import 'package:client/models/ai_session.dart';
 import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/models/sql_result_detail.dart';
-import 'package:client/screens/ai_chat/block_sql.dart';
+import 'package:client/screens/ai_agent/block_sql.dart';
 import 'package:client/services/ai/db_session.dart';
 import 'package:client/services/instances/instances.dart';
 import 'package:client/utils/time_format.dart';
@@ -35,24 +35,24 @@ class _ResultGridBundle {
   }
 }
 
-class AIChatSidePanel extends ConsumerStatefulWidget {
-  final AIChatSessionDetailModel detail;
+class AISessionSidePanel extends ConsumerStatefulWidget {
+  final AISessionDetailModel detail;
 
-  const AIChatSidePanel({super.key, required this.detail});
+  const AISessionSidePanel({super.key, required this.detail});
 
   @override
-  ConsumerState<AIChatSidePanel> createState() => _AIChatSidePanelState();
+  ConsumerState<AISessionSidePanel> createState() => _AISessionSidePanelState();
 }
 
-class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
+class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
   SessionId? _selectedDbSessionId;
   final Map<int, int> _selectedQueryByDbSession = {};
   final Map<int, _ResultGridBundle> _gridBundles = {};
 
-  AIChatSessionModel get session => widget.detail.session;
+  AISessionModel get session => widget.detail.session;
 
   @override
-  void didUpdateWidget(covariant AIChatSidePanel oldWidget) {
+  void didUpdateWidget(covariant AISessionSidePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.detail.sessionId != widget.detail.sessionId) {
       _resetForSession();
@@ -81,8 +81,8 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
     _disposeGridBundles();
   }
 
-  void _pruneGridBundles(AIChatSessionDetailModel detail) {
-    final liveQueryIds = <int>{for (final query in detail.queries) query.resultId.value};
+  void _pruneGridBundles(AISessionDetailModel detail) {
+    final liveQueryIds = <int>{for (final query in detail.dbSessions.queries) query.resultId.value};
     final removed = <int>[];
     _gridBundles.forEach((queryId, bundle) {
       if (!liveQueryIds.contains(queryId)) {
@@ -93,7 +93,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
     for (final queryId in removed) {
       _gridBundles.remove(queryId);
     }
-    final liveDbSessionIds = <int>{for (final dbSession in detail.dbSessions) dbSession.id.value};
+    final liveDbSessionIds = <int>{for (final dbSession in detail.dbSessions.dbSessions) dbSession.id.value};
     _selectedQueryByDbSession.removeWhere((dbSessionId, _) => !liveDbSessionIds.contains(dbSessionId));
   }
 
@@ -111,9 +111,9 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
   }
 
   /// 只有用户当前仍跟随最新查询时，新查询执行完成后才自动切换结果。
-  void _followLatestQueries(AIChatSessionDetailModel oldDetail, AIChatSessionDetailModel newDetail) {
-    final oldLatest = _latestQueryIds(oldDetail.queries);
-    final newLatest = _latestQueryIds(newDetail.queries);
+  void _followLatestQueries(AISessionDetailModel oldDetail, AISessionDetailModel newDetail) {
+    final oldLatest = _latestQueryIds(oldDetail.dbSessions.queries);
+    final newLatest = _latestQueryIds(newDetail.dbSessions.queries);
     for (final entry in newLatest.entries) {
       final previous = oldLatest[entry.key];
       if (previous == null || entry.value <= previous) continue;
@@ -127,12 +127,12 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
   String _stateLabel(BuildContext context, SQLConnectState state) {
     final l10n = AppLocalizations.of(context)!;
     return switch (state) {
-      SQLConnectState.connected => l10n.ai_chat_state_connected,
-      SQLConnectState.executing => l10n.ai_chat_state_executing,
-      SQLConnectState.connecting => l10n.ai_chat_state_connecting,
-      SQLConnectState.unHealth => l10n.ai_chat_state_unhealthy,
-      SQLConnectState.failed => l10n.ai_chat_state_failed,
-      SQLConnectState.disconnected => l10n.ai_chat_state_disconnected,
+      SQLConnectState.connected => l10n.ai_state_connected,
+      SQLConnectState.executing => l10n.ai_state_executing,
+      SQLConnectState.connecting => l10n.ai_state_connecting,
+      SQLConnectState.unHealth => l10n.ai_state_unhealthy,
+      SQLConnectState.failed => l10n.ai_state_failed,
+      SQLConnectState.disconnected => l10n.ai_state_disconnected,
     };
   }
 
@@ -154,7 +154,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
     if (result == null) return;
     try {
       final opened = await ref
-          .read(aIChatDbSessionServiceProvider.notifier)
+          .read(aIDBSessionsServiceProvider.notifier)
           .openSession(session.id, instanceId: result.instanceId, schema: result.schema);
       if (!mounted) return;
       setState(() => _selectedDbSessionId = opened.id);
@@ -177,7 +177,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
 
   Future<void> _showQueryResult(
     BuildContext context,
-    AIChatDbSessionModel dbSession,
+    AIDBSessionModel dbSession,
     SQLResultDetailModel query,
   ) async {
     final data = query.data;
@@ -189,7 +189,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
         final theme = Theme.of(context);
         final l10n = AppLocalizations.of(context)!;
         return CustomDialog(
-          title: l10n.ai_chat_sql_result,
+          title: l10n.ai_sql_result,
           subtitle: '${dbSession.instanceName} · #${query.resultId.value}',
           titleIcon: Icon(Icons.table_chart_outlined, size: kIconSizeMedium, color: theme.colorScheme.primary),
           maxWidth: 1100,
@@ -240,19 +240,19 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
     switch (query.state) {
       case SQLExecuteState.init:
       case SQLExecuteState.executing:
-        parts.add(l10n.ai_chat_state_executing);
+        parts.add(l10n.ai_state_executing);
       case SQLExecuteState.done:
         if (data != null) {
           if (data.columns.isEmpty) {
-            parts.add(l10n.ai_chat_result_rows_affected(data.affectedRows.toInt()));
+            parts.add(l10n.ai_result_rows_affected(data.affectedRows.toInt()));
           } else {
-            parts.add(l10n.ai_chat_result_rows_returned(data.rows.length));
+            parts.add(l10n.ai_result_rows_returned(data.rows.length));
           }
         }
       case SQLExecuteState.error:
-        parts.add(l10n.ai_chat_execution_failed);
+        parts.add(l10n.ai_execution_failed);
       case SQLExecuteState.cancel:
-        parts.add(l10n.ai_chat_execution_cancelled);
+        parts.add(l10n.ai_execution_cancelled);
     }
     if (query.executeTime != null) {
       parts.add(query.executeTime!.format());
@@ -263,10 +263,10 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
   String _queryMetaText(BuildContext context, SQLResultDetailModel query) {
     final l10n = AppLocalizations.of(context)!;
     return switch (query.state) {
-      SQLExecuteState.init || SQLExecuteState.executing => l10n.ai_chat_state_executing,
-      SQLExecuteState.done => query.executeTime?.format() ?? l10n.ai_chat_execution_success,
-      SQLExecuteState.error => l10n.ai_chat_execution_failed,
-      SQLExecuteState.cancel => l10n.ai_chat_execution_cancelled,
+      SQLExecuteState.init || SQLExecuteState.executing => l10n.ai_state_executing,
+      SQLExecuteState.done => query.executeTime?.format() ?? l10n.ai_execution_success,
+      SQLExecuteState.error => l10n.ai_execution_failed,
+      SQLExecuteState.cancel => l10n.ai_execution_cancelled,
     };
   }
 
@@ -310,12 +310,12 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
     BuildContext context,
     WidgetRef ref,
     AppLocalizations l10n,
-    List<AIChatDbSessionModel> dbSessions,
+    List<AIDBSessionModel> dbSessions,
     SessionId? selectedDbSessionId,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dbSessionService = ref.read(aIChatDbSessionServiceProvider.notifier);
+    final dbSessionService = ref.read(aIDBSessionsServiceProvider.notifier);
     return Padding(
       padding: const EdgeInsets.all(kSpacingSmall),
       child: Column(
@@ -325,7 +325,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
             children: [
               Icon(Icons.storage_outlined, size: kIconSizeSmall, color: scheme.primary),
               const SizedBox(width: kSpacingTiny),
-              Text(l10n.ai_chat_db_sessions, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
+              Text(l10n.ai_db_sessions, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
               const SizedBox(width: kSpacingTiny),
               Text(
                 '(${dbSessions.length})',
@@ -333,7 +333,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
               ),
               const Spacer(),
               RectangleIconButton.small(
-                tooltip: l10n.ai_chat_add_db_session,
+                tooltip: l10n.ai_add_db_session,
                 icon: Icons.add,
                 onPressed: () => _addSession(context, ref),
               ),
@@ -344,7 +344,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: kSpacingSmall),
               child: Text(
-                l10n.ai_chat_no_sessions,
+                l10n.ai_no_sessions,
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             )
@@ -416,7 +416,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
                 if (latest && !selected) ...[
                   const SizedBox(width: kSpacingTiny),
                   Text(
-                    l10n.ai_chat_latest_query,
+                    l10n.ai_latest_query,
                     style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary),
                   ),
                 ],
@@ -453,7 +453,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
             children: [
               Icon(Icons.query_stats, size: kIconSizeSmall, color: scheme.primary),
               const SizedBox(width: kSpacingTiny),
-              Text(l10n.ai_chat_runtime_queries, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
+              Text(l10n.ai_runtime_queries, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
               const SizedBox(width: kSpacingTiny),
               Text(
                 '(${queries.length})',
@@ -462,7 +462,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
               const Spacer(),
               if (queries.isNotEmpty)
                 Text(
-                  '${l10n.ai_chat_execution_success} $successCount · ${l10n.ai_chat_execution_failed} $failedCount',
+                  '${l10n.ai_execution_success} $successCount · ${l10n.ai_execution_failed} $failedCount',
                   style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
             ],
@@ -506,7 +506,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
       case SQLExecuteState.executing:
         return const SqlResultWaitingView();
       case SQLExecuteState.error:
-        return SqlResultErrorView(message: query.error ?? l10n.ai_chat_error_tool_failed);
+        return SqlResultErrorView(message: query.error ?? l10n.ai_error_tool_failed);
       case SQLExecuteState.cancel:
         return const SqlResultCancelView();
       case SQLExecuteState.done:
@@ -517,7 +517,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
         return Padding(
           padding: const EdgeInsets.fromLTRB(kSpacingSmall, 0, kSpacingSmall, kSpacingSmall),
           child: DataGrid(
-            key: ValueKey('ai-chat-result-${query.resultId.value}'),
+            key: ValueKey('ai-result-${query.resultId.value}'),
             controller: bundle.controller,
             horizontalScrollGroup: bundle.horizontalScrollGroup,
             verticalScrollGroup: bundle.verticalScrollGroup,
@@ -529,7 +529,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
   Widget _buildResultSection(
     BuildContext context,
     AppLocalizations l10n,
-    AIChatDbSessionModel? dbSession,
+    AIDBSessionModel? dbSession,
     SQLResultDetailModel? query,
   ) {
     final theme = Theme.of(context);
@@ -543,11 +543,11 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
             children: [
               Icon(Icons.table_chart_outlined, size: kIconSizeSmall, color: scheme.primary),
               const SizedBox(width: kSpacingTiny),
-              Text(l10n.ai_chat_sql_result, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
+              Text(l10n.ai_sql_result, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
               const Spacer(),
               if (query != null && dbSession != null)
                 RectangleIconButton.small(
-                  tooltip: l10n.ai_chat_expand_result,
+                  tooltip: l10n.ai_expand_result,
                   icon: Icons.open_in_full,
                   onPressed: () => _showQueryResult(context, dbSession, query),
                 ),
@@ -555,7 +555,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
           ),
         ),
         if (query == null || dbSession == null)
-          Expanded(child: SqlResultEmptyView(message: l10n.ai_chat_query_empty))
+          Expanded(child: SqlResultEmptyView(message: l10n.ai_query_empty))
         else
           Expanded(
             child: Column(
@@ -597,10 +597,10 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(aIChatDbSessionServiceProvider);
+    ref.watch(aIDBSessionsServiceProvider);
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final dbSessions = widget.detail.dbSessions;
+    final dbSessions = widget.detail.dbSessions.dbSessions;
 
     SessionId? selectedDbSessionId = _selectedDbSessionId;
     if (selectedDbSessionId == null || !dbSessions.any((dbSession) => dbSession.id == selectedDbSessionId)) {
@@ -613,7 +613,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
 
     final queries = <SQLResultDetailModel>[
       if (selectedDbSession != null)
-        for (final query in widget.detail.queries)
+        for (final query in widget.detail.dbSessions.queries)
           if (query.resultId.sessionId == selectedDbSession.id) query,
     ]..sort((a, b) => b.resultId.value.compareTo(a.resultId.value));
 
@@ -663,7 +663,7 @@ class _AIChatSidePanelState extends ConsumerState<AIChatSidePanel> {
 }
 
 class _DbSessionTile extends StatelessWidget {
-  final AIChatDbSessionModel session;
+  final AIDBSessionModel session;
   final bool selected;
   final String stateLabel;
   final Color stateColor;
@@ -731,7 +731,7 @@ class _DbSessionTile extends StatelessWidget {
                     Text(
                       [
                         session.dbType.name,
-                        session.schema?.toString() ?? l10n.ai_chat_default_schema,
+                        session.schema?.toString() ?? l10n.ai_default_schema,
                         stateLabel,
                       ].join(' · '),
                       style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -755,12 +755,12 @@ class _DbSessionTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   RectangleIconButton.tiny(
-                    tooltip: l10n.ai_chat_reconnect,
+                    tooltip: l10n.ai_reconnect,
                     icon: Icons.refresh,
                     onPressed: connecting ? null : onReconnect,
                   ),
                   RectangleIconButton.tiny(
-                    tooltip: l10n.ai_chat_remove,
+                    tooltip: l10n.ai_remove,
                     icon: Icons.close,
                     onPressed: onRemove,
                   ),
@@ -828,7 +828,7 @@ class _AddDbSessionDialogState extends ConsumerState<_AddDbSessionDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       backgroundColor: theme.colorScheme.surfaceContainerLowest,
-      title: Text(l10n.ai_chat_add_db_session, style: theme.textTheme.titleLarge),
+      title: Text(l10n.ai_add_db_session, style: theme.textTheme.titleLarge),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -836,12 +836,12 @@ class _AddDbSessionDialogState extends ConsumerState<_AddDbSessionDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (_instances.isEmpty)
-              Text(l10n.ai_chat_no_instances, style: theme.textTheme.bodyMedium)
+              Text(l10n.ai_no_instances, style: theme.textTheme.bodyMedium)
             else ...[
               DropdownButtonFormField<InstanceId>(
                 initialValue: _selectedInstanceId,
                 decoration: InputDecoration(
-                  labelText: l10n.ai_chat_instance,
+                  labelText: l10n.ai_instance,
                   border: const OutlineInputBorder(),
                 ),
                 items: [
@@ -865,11 +865,11 @@ class _AddDbSessionDialogState extends ConsumerState<_AddDbSessionDialog> {
                 key: ValueKey('schema-${_selectedInstanceId?.value}-${_schemas.length}-${_loadingSchemas ? 1 : 0}'),
                 initialValue: _selectedSchema,
                 decoration: InputDecoration(
-                  labelText: l10n.ai_chat_schema,
+                  labelText: l10n.ai_schema,
                   border: const OutlineInputBorder(),
                 ),
                 items: [
-                  DropdownMenuItem(value: '', child: Text(l10n.ai_chat_default_schema)),
+                  DropdownMenuItem(value: '', child: Text(l10n.ai_default_schema)),
                   for (final schema in _schemas)
                     DropdownMenuItem(value: schema.toString(), child: Text(schema.toString())),
                 ],
@@ -882,7 +882,7 @@ class _AddDbSessionDialogState extends ConsumerState<_AddDbSessionDialog> {
               if (_schemaError != null) ...[
                 const SizedBox(height: kSpacingSmall),
                 Text(
-                  l10n.ai_chat_schema_load_failed,
+                  l10n.ai_schema_load_failed,
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
                 ),
               ],

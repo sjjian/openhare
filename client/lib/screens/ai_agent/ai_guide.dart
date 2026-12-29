@@ -9,8 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 // 未配置模型的引导页面
-class AIChatGuide extends ConsumerWidget {
-  const AIChatGuide({super.key});
+class AIAgentGuide extends ConsumerWidget {
+  const AIAgentGuide({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,14 +19,14 @@ class AIChatGuide extends ConsumerWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            AppLocalizations.of(context)!.ai_chat_guide_tip,
+            AppLocalizations.of(context)!.ai_guide_tip,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant), // 没有模型时显示的文字颜色
           ),
           const SizedBox(height: kSpacingSmall),
           LinkButton(
-            text: AppLocalizations.of(context)!.ai_chat_guide_tip_add_model,
+            text: AppLocalizations.of(context)!.ai_guide_tip_add_model,
             onPressed: () {
               // 切换到模型设置tab
               ref.read(settingTabServiceProvider.notifier).setSelectedSettingType(SettingType.llmApi);

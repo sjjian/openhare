@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:ai_agent/ai_agent.dart';
-import 'package:client/models/ai_chat.dart';
-import 'package:client/screens/ai_chat/widget_view.dart';
-import 'package:client/services/ai/tools.dart';
+import 'package:client/models/ai_session.dart';
+import 'package:client/models/ai_tools.dart';
+import 'package:client/screens/ai_agent/widget_view.dart';
 import 'package:client/services/ai/widget.dart';
 import 'package:dynamic_widget/dynamic_widget.dart';
 import 'package:flutter/material.dart';
@@ -221,8 +221,8 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
-              child: AIChatWidgetCard(
-                sessionId: const AIChatSessionId(value: 1),
+              child: AIWidgetCard(
+                sessionId: const AISessionId(value: 1),
                 meta: meta,
                 busy: false,
               ),

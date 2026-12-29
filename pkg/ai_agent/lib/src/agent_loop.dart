@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'approval.dart';
 import 'context_compact.dart';
 import 'model.dart';
 import 'provider.dart';
@@ -24,24 +23,20 @@ typedef CompactAsker = Future<bool> Function();
 
 /// The agent loop: complete, run tools, complete again.
 ///
-/// The loop is product-agnostic. Hosts provide [AgentTool]s, an optional
-/// [ApprovalPolicy] and a compaction asker.
+/// The loop is product-agnostic. Hosts provide [AgentTool]s and an optional
+/// compaction asker; tool permission/approval belongs to the host tool layer.
 class AgentLoop {
   AgentLoop({
     required this.provider,
     required this.tools,
     required this.conversation,
     required this.systemPrompt,
-    this.policy = const ApprovalPolicy(),
-    this.askApproval,
     this.onDelta,
     this.onUpdate,
     this.onUsage,
     this.onCompact,
-    this.contextWindowTokens = LlmUsage.contextWindowTokens,
     this.askCompact,
     this.summaryPrompt = compactSummarySystemPrompt,
-    this.maxTurns = 50,
     this.temperature,
     this.maxTokens,
     int? initialPromptTokens,
@@ -51,20 +46,16 @@ class AgentLoop {
   final List<AgentTool> tools;
   final Conversation conversation;
   final String systemPrompt;
-  final ApprovalPolicy policy;
-  final ApprovalAsker? askApproval;
   final void Function(String delta)? onDelta;
   final void Function()? onUpdate;
   final void Function(LlmUsage usage)? onUsage;
   final void Function()? onCompact;
-  final int contextWindowTokens;
 
   /// Asks the user whether to compact when reported prompt tokens exceed the window.
   ///
   /// When null, compaction happens automatically from the local estimate.
   final CompactAsker? askCompact;
   final String summaryPrompt;
-  final int maxTurns;
   final double? temperature;
   final int? maxTokens;
 
@@ -95,12 +86,9 @@ class AgentLoop {
     final collectedCalls = <LlmToolCall>[];
     String? error;
 
-    for (var turn = 0; ; turn++) {
+    for (;;) {
       if (_cancelled) {
         return _stopped(convo, collectedCalls);
-      }
-      if (maxTurns > 0 && turn >= maxTurns) {
-        return AgentTurn(reply: _currentReply(convo), toolCalls: collectedCalls, cancelled: false, error: 'max_turns');
       }
       final system = systemPrompt.trim().isEmpty ? null : LlmMessage.system(systemPrompt);
       if (askCompact == null) {
@@ -146,31 +134,6 @@ class AgentLoop {
       collectedCalls.addAll(completion.toolCalls);
       onUpdate?.call();
 
-      final pending = policy.pendingOf(completion.toolCalls, byName);
-      if (pending != null) {
-        final asker = askApproval;
-        final allowed = asker == null ? false : await asker(pending);
-        if (!allowed) {
-          final declinedIds = {for (final item in pending.items) item.call.id};
-          for (final item in pending.items) {
-            _addCancelledResult(convo, item.call, 'The user declined this action.');
-          }
-          onUpdate?.call();
-          final remainder = [
-            for (final call in completion.toolCalls)
-              if (!declinedIds.contains(call.id)) call,
-          ];
-          if (remainder.isEmpty) {
-            return AgentTurn(reply: _currentReply(convo), toolCalls: collectedCalls, cancelled: true);
-          }
-          await _runCalls(remainder, convo, byName);
-          if (_cancelled) {
-            return _stopped(convo, collectedCalls);
-          }
-          continue;
-        }
-      }
-
       await _runCalls(completion.toolCalls, convo, byName);
       if (_cancelled) {
         return _stopped(convo, collectedCalls);
@@ -192,7 +155,7 @@ class AgentLoop {
 
   Future<bool> _askIfUsageOver(Conversation convo, LlmMessage? system) async {
     final reported = _lastPromptTokens;
-    if (reported == null || reported <= contextWindowTokens) return true;
+    if (reported == null || reported <= provider.contextWindowTokens) return true;
     if (_roomConsent != null && reported <= _roomConsent!) return true;
     return _confirmAndCompact(convo, system, reported);
   }
@@ -382,7 +345,7 @@ class AgentLoop {
       messages: oldMessages,
       system: system,
       lastPromptTokens: _lastPromptTokens,
-      window: contextWindowTokens,
+      window: provider.contextWindowTokens,
       force: force,
       summarize: _summarizePrior,
       summaryPrompt: summaryPrompt,

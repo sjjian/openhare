@@ -1,18 +1,16 @@
 import 'package:ai_agent/ai_agent.dart';
 import 'package:client/l10n/app_localizations.dart';
-import 'package:client/models/ai_chat.dart';
-import 'package:client/models/ai_chat_tools.dart';
-import 'package:client/services/ai/tools.dart';
-import 'package:client/screens/ai_chat/chat_error_text.dart';
-import 'package:client/screens/ai_chat/chat_image.dart';
-import 'package:client/screens/ai_chat/composer.dart';
-import 'package:client/screens/ai_chat/interaction_cards.dart';
-import 'package:client/screens/ai_chat/message_ai.dart';
-import 'package:client/screens/ai_chat/message_tool.dart';
-import 'package:client/screens/ai_chat/message_user.dart';
-import 'package:client/screens/ai_chat/widget_view.dart';
-import 'package:client/services/ai/sessions.dart';
-import 'package:client/services/ai/db_session.dart';
+import 'package:client/models/ai_session.dart';
+import 'package:client/models/ai_tools.dart';
+import 'package:client/screens/ai_agent/ai_error_text.dart';
+import 'package:client/screens/ai_agent/ai_image.dart';
+import 'package:client/screens/ai_agent/composer.dart';
+import 'package:client/screens/ai_agent/interaction_cards.dart';
+import 'package:client/screens/ai_agent/message_ai.dart';
+import 'package:client/screens/ai_agent/message_tool.dart';
+import 'package:client/screens/ai_agent/message_user.dart';
+import 'package:client/screens/ai_agent/widget_view.dart';
+import 'package:client/services/ai/agent.dart';
 import 'package:client/services/ai/widget.dart';
 import 'package:client/services/instances/instances.dart';
 import 'package:client/widgets/button.dart';
@@ -22,23 +20,6 @@ import 'package:client/widgets/mention_text.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-AskQuestionModel? _pendingAskQuestion(List<AgentMessage> messages) {
-  final resolvedIds = <String>{
-    for (final message in messages)
-      if (message is AgentToolMessage && message.toolCallId != null) message.toolCallId!,
-  };
-  for (final message in messages.reversed) {
-    if (message is! AgentAssistantMessage) continue;
-    for (final call in message.toolCalls.reversed) {
-      if (resolvedIds.contains(call.id)) continue;
-      if (call.name != askToolId) continue;
-      final question = parseAskQuestion(call.arguments);
-      if (question != null) return question;
-    }
-  }
-  return null;
-}
 
 bool _shouldDisplayMessage(AgentMessage message) {
   return switch (message) {
@@ -63,31 +44,23 @@ List<AgentMessage> _displayMessages(List<AgentMessage> messages) {
   ];
 }
 
-class AIChatView extends ConsumerStatefulWidget {
-  final AIChatSessionDetailModel detail;
+class AISessionView extends ConsumerStatefulWidget {
+  final AISessionDetailModel detail;
 
-  const AIChatView({
+  const AISessionView({
     super.key,
     required this.detail,
   });
 
   @override
-  ConsumerState<AIChatView> createState() => _AIChatViewState();
+  ConsumerState<AISessionView> createState() => _AISessionViewState();
 }
 
-class _AIChatViewState extends ConsumerState<AIChatView> {
+class _AISessionViewState extends ConsumerState<AISessionView> {
   final MentionTextEditingController _inputController = MentionTextEditingController();
   final TextEditingController _modelSearchController = TextEditingController();
   final ChatScrollController _scrollController = ChatScrollController();
   final List<LlmImage> _pendingImages = [];
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(aIChatDbSessionServiceProvider.notifier).ensureSession(widget.detail.sessionId);
-    });
-  }
 
   @override
   void dispose() {
@@ -159,10 +132,10 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
 
   Future<void> _pickImages() async {
     final vision = widget.detail.llmAgents.lastUsedLLMAgent?.setting.vision ?? false;
-    final images = await pickChatImages(context, vision: vision);
+    final images = await pickAIImages(context, vision: vision);
     if (!mounted || images.isEmpty) return;
     setState(() => _pendingImages.addAll(images));
-    ref.read(aIChatSessionServiceProvider.notifier).clearError(widget.detail.sessionId);
+    ref.read(aIAgentServiceProvider.notifier).clearError(widget.detail.sessionId);
   }
 
   void _removePendingImage(LlmImage image) {
@@ -178,7 +151,7 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
     if ((pendingImages.isNotEmpty || widget.detail.hasImages) && !agent.setting.vision) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.ai_chat_vision_required)),
+          SnackBar(content: Text(AppLocalizations.of(context)!.ai_vision_required)),
         );
       }
       return;
@@ -186,13 +159,13 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
     final names = [
       for (final segment in _inputController.segments.whereType<MentionSegment>()) segment.label,
     ];
-    final message = AgentMessage.user(text: text, images: pendingImages);
+    final message = AgentUserMessage(text: text, images: pendingImages);
     _inputController.clear();
     if (pendingImages.isNotEmpty) {
       setState(() => _pendingImages.clear());
     }
     await ref
-        .read(aIChatSessionServiceProvider.notifier)
+        .read(aIAgentServiceProvider.notifier)
         .chat(
           widget.detail.sessionId,
           agent.id,
@@ -206,15 +179,15 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
     AgentMessage message,
     int index,
     int visibleLength,
-    AIChatWidgetDisplay widgetDisplay,
+    AIWidgetDisplay widgetDisplay,
   ) {
-    final sessions = widget.detail.dbSessions;
+    final sessions = widget.detail.dbSessions.dbSessions;
     final dbType = sessions.isEmpty ? DatabaseType.mysql : sessions.first.dbType;
     switch (message) {
       case AgentUserMessage():
         return UserMessage(message: message);
       case AgentAssistantMessage():
-        final active = widget.detail.interaction.busy && index == visibleLength - 1;
+        final active = widget.detail.agent.busy && index == visibleLength - 1;
         final reasoning = message.reasoningContent?.trim() ?? '';
         if (reasoning.isEmpty && !active) {
           return AIMessage(message: message, dbType: dbType);
@@ -230,10 +203,10 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
         if (message.toolResult?.kind == showWidgetToolName) {
           final ownerSpec = widgetDisplay.byOwnerMessageIndex[index];
           if (ownerSpec != null) {
-            return AIChatWidgetCard(
+            return AIWidgetCard(
               sessionId: widget.detail.sessionId,
               meta: ownerSpec,
-              busy: widget.detail.interaction.busy,
+              busy: widget.detail.agent.busy,
             );
           }
           if (widgetDisplay.hiddenUpdateMessageIndices.contains(index)) {
@@ -253,7 +226,7 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
   }) {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kAIChatContentMaxWidth),
+        constraints: const BoxConstraints(maxWidth: kAIContentMaxWidth),
         child: SizedBox(
           width: double.infinity,
           child: Padding(padding: padding, child: child),
@@ -265,15 +238,12 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
   @override
   Widget build(BuildContext context) {
     final displayMessages = _displayMessages(widget.detail.messages);
-    final interaction = widget.detail.interaction;
-    final error = widget.detail.session.error;
-    final pendingQuestion = _pendingAskQuestion(widget.detail.messages);
-    final service = ref.read(aIChatSessionServiceProvider.notifier);
+    final agent = widget.detail.agent;
+    final error = widget.detail.agent.error;
+    final pendingQuestion = ref.watch(aiPendingQuestionProvider(widget.detail.sessionId));
+    final service = ref.read(aIAgentServiceProvider.notifier);
     final showWaiting =
-        interaction.busy &&
-        !interaction.hasInteraction &&
-        pendingQuestion == null &&
-        (displayMessages.isEmpty || _shouldWaitAfter(displayMessages.last));
+        agent.busy && !agent.hasInteraction && (displayMessages.isEmpty || _shouldWaitAfter(displayMessages.last));
     final itemCount = displayMessages.length + (showWaiting ? 1 : 0);
     final widgetDisplay = resolveWidgetDisplay(displayMessages);
 
@@ -309,14 +279,14 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
                   children: [
                     Expanded(
                       child: SelectableText(
-                        aiChatErrorMessage(context, error),
+                        aiErrorMessage(context, error),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onErrorContainer,
                         ),
                       ),
                     ),
                     RectangleIconButton.tiny(
-                      tooltip: AppLocalizations.of(context)!.ai_chat_dismiss,
+                      tooltip: AppLocalizations.of(context)!.ai_dismiss,
                       icon: Icons.close,
                       iconColor: Theme.of(context).colorScheme.onErrorContainer,
                       onPressed: () => service.clearError(widget.detail.sessionId),
@@ -326,30 +296,30 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
               ),
               padding: const EdgeInsets.fromLTRB(kSpacingMedium, 0, kSpacingMedium, kSpacingSmall),
             ),
-          if (interaction.approval != null)
+          if (agent.approval != null)
             _centeredContent(
-              AIChatApprovalCard(
-                request: interaction.approval!,
+              AIAgentApprovalCard(
+                request: agent.approval!,
                 onResolve: (approved) => service.resolveApproval(
                   widget.detail.sessionId,
                   approved,
-                  requestId: interaction.approval!.id,
+                  requestId: agent.approval!.id,
                 ),
               ),
               padding: const EdgeInsets.fromLTRB(kSpacingMedium, 0, kSpacingMedium, kSpacingSmall),
             )
-          else if (interaction.compactPrompt)
+          else if (agent.compactPrompt)
             _centeredContent(
-              AIChatCompactCard(
+              AIAgentCompactCard(
                 onResolve: (allowed) => service.resolveCompact(widget.detail.sessionId, allowed),
               ),
               padding: const EdgeInsets.fromLTRB(kSpacingMedium, 0, kSpacingMedium, kSpacingSmall),
             ),
           _centeredContent(
-            AIChatComposerCard(
+            AIAgentComposerCard(
               sessionId: widget.detail.sessionId,
               session: widget.detail.session,
-              interaction: interaction,
+              agent: agent,
               pendingImages: _pendingImages,
               onRemoveImage: _removePendingImage,
               onPickImages: _pickImages,
@@ -360,13 +330,10 @@ class _AIChatViewState extends ConsumerState<AIChatView> {
               mentionItemBuilder: _mentionItemBuilder,
               floatingPanel: pendingQuestion == null
                   ? null
-                  : AIChatAskCard(
+                  : AIAgentAskCard(
                       question: pendingQuestion,
                       onSubmit: (answer) => service.resolveQuestion(widget.detail.sessionId, answer),
-                      onCancel: () => service.resolveQuestion(
-                        widget.detail.sessionId,
-                        const AskToolOutputModel(status: ToolResultStatus.cancelled),
-                      ),
+                      onCancel: () => service.cancelQuestion(widget.detail.sessionId),
                     ),
               onSubmit: _sendMessage,
               padding: EdgeInsets.zero,

@@ -1,6 +1,6 @@
 // ignore_for_file: invalid_annotation_target
 
-import 'package:client/models/ai_chat_permission.dart';
+import 'package:client/models/ai_permission.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'ai_config.freezed.dart';
@@ -27,7 +27,7 @@ abstract class McpConfigModel with _$McpConfigModel {
     @Default(false) bool enabled,
     @Default(8765) int port,
     @Default('') String token,
-    @Default(AIChatPermissionPolicyModel()) AIChatPermissionPolicyModel permissions,
+    @Default(AIPermissionPolicyModel()) AIPermissionPolicyModel permissions,
   }) = _McpConfigModel;
 
   factory McpConfigModel.fromJson(Map<String, dynamic> json) => _$McpConfigModelFromJson(json);

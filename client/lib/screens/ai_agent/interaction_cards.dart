@@ -1,6 +1,6 @@
 import 'package:ai_agent/ai_agent.dart';
-import 'package:client/models/ai_chat_permission.dart';
-import 'package:client/models/ai_chat_tools.dart';
+import 'package:client/models/ai_permission.dart';
+import 'package:client/models/ai_tools.dart';
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/divider.dart';
@@ -8,11 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// 对话内工具调用审批卡片
-class AIChatApprovalCard extends StatelessWidget {
-  final AIChatSessionApprovalRequestModel request;
+class AIAgentApprovalCard extends StatelessWidget {
+  final AIPermissionApprovalRequestModel request;
   final ValueChanged<bool> onResolve;
 
-  const AIChatApprovalCard({
+  const AIAgentApprovalCard({
     super.key,
     required this.request,
     required this.onResolve,
@@ -27,19 +27,17 @@ class AIChatApprovalCard extends StatelessWidget {
     final preview = request.preview?.trim() ?? '';
     final title = switch (method) {
       'queries_run' =>
-        request.action == AIChatPermissionAction.delete
-            ? l10n.ai_chat_approval_run_dangerous_sql
-            : l10n.ai_chat_approval_run_sql,
-      'sessions_open' => l10n.ai_chat_approval_open_session,
-      'sessions_close' => l10n.ai_chat_approval_close_session,
-      'sessions_setSchema' => l10n.ai_chat_approval_set_schema,
-      'instances_create' => l10n.ai_chat_approval_create_instance,
-      'instances_update' => l10n.ai_chat_approval_update_instance,
-      'instances_delete' => l10n.ai_chat_approval_delete_instance,
-      _ => request.title ?? request.type.description,
+        request.action == AIPermissionAction.delete ? l10n.ai_approval_run_dangerous_sql : l10n.ai_approval_run_sql,
+      'sessions_open' => l10n.ai_approval_open_session,
+      'sessions_close' => l10n.ai_approval_close_session,
+      'sessions_setSchema' => l10n.ai_approval_set_schema,
+      'instances_create' => l10n.ai_approval_create_instance,
+      'instances_update' => l10n.ai_approval_update_instance,
+      'instances_delete' => l10n.ai_approval_delete_instance,
+      _ => request.type.description,
     };
     return Container(
-      key: const Key('ai-chat-approval-card'),
+      key: const Key('ai-approval-card'),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
@@ -113,12 +111,12 @@ class AIChatApprovalCard extends StatelessWidget {
             children: [
               TextButton(
                 onPressed: () => onResolve(false),
-                child: Text(l10n.ai_chat_tool_confirm_decline),
+                child: Text(l10n.ai_tool_confirm_decline),
               ),
               const SizedBox(width: kSpacingTiny),
               FilledButton(
                 onPressed: () => onResolve(true),
-                child: Text(l10n.ai_chat_tool_confirm_run),
+                child: Text(l10n.ai_tool_confirm_run),
               ),
             ],
           ),
@@ -157,8 +155,8 @@ AskToolOutputModel? encodeAskAnswer({required List<AskOptionModel> selected, Str
 }
 
 /// 保存 ask 问题卡片在提交前的 UI 状态。
-class AIChatAskController extends ChangeNotifier {
-  AIChatAskController(this.question) {
+class AIAgentAskController extends ChangeNotifier {
+  AIAgentAskController(this.question) {
     custom.addListener(_onCustomChanged);
   }
 
@@ -222,12 +220,12 @@ class AIChatAskController extends ChangeNotifier {
 }
 
 /// 输入框上方浮窗中的 AI 提问面板（FanCAD ask 协议，OpenHare 视觉风格）
-class AIChatAskCard extends StatefulWidget {
+class AIAgentAskCard extends StatefulWidget {
   final AskQuestionModel question;
   final void Function(AskToolOutputModel answer) onSubmit;
   final VoidCallback onCancel;
 
-  const AIChatAskCard({
+  const AIAgentAskCard({
     super.key,
     required this.question,
     required this.onSubmit,
@@ -235,11 +233,11 @@ class AIChatAskCard extends StatefulWidget {
   });
 
   @override
-  State<AIChatAskCard> createState() => _AIChatAskCardState();
+  State<AIAgentAskCard> createState() => _AIAgentAskCardState();
 }
 
-class _AIChatAskCardState extends State<AIChatAskCard> {
-  late final AIChatAskController _controller = AIChatAskController(widget.question);
+class _AIAgentAskCardState extends State<AIAgentAskCard> {
+  late final AIAgentAskController _controller = AIAgentAskController(widget.question);
 
   @override
   void dispose() {
@@ -271,7 +269,7 @@ class _AIChatAskCardState extends State<AIChatAskCard> {
           builder: (context, _) {
             final question = _controller.question;
             return Container(
-              key: const Key('ai-chat-ask-card'),
+              key: const Key('ai-ask-card'),
               padding: const EdgeInsets.all(kSpacingSmall),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,7 +279,7 @@ class _AIChatAskCardState extends State<AIChatAskCard> {
                     children: [
                       Icon(Icons.chat_bubble_outline, size: kIconSizeSmall, color: scheme.primary),
                       const SizedBox(width: kSpacingTiny),
-                      Text(l10n.ai_chat_ask_title, style: theme.textTheme.titleSmall),
+                      Text(l10n.ai_ask_title, style: theme.textTheme.titleSmall),
                     ],
                   ),
                   const SizedBox(height: kSpacingSmall),
@@ -326,7 +324,7 @@ class _AIChatAskCardState extends State<AIChatAskCard> {
                                         focusNode: _controller.customFocus,
                                         decoration: InputDecoration(
                                           isDense: true,
-                                          hintText: l10n.ai_chat_ask_other,
+                                          hintText: l10n.ai_ask_other,
                                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                                           enabledBorder: OutlineInputBorder(
                                             borderRadius: BorderRadius.circular(8),
@@ -362,12 +360,12 @@ class _AIChatAskCardState extends State<AIChatAskCard> {
                     children: [
                       TextButton(
                         onPressed: widget.onCancel,
-                        child: Text(l10n.ai_chat_ask_skip),
+                        child: Text(l10n.ai_ask_skip),
                       ),
                       const SizedBox(width: kSpacingTiny),
                       FilledButton(
                         onPressed: _controller.canSubmit ? _submit : null,
-                        child: Text(l10n.ai_chat_ask_continue),
+                        child: Text(l10n.ai_ask_continue),
                       ),
                     ],
                   ),
@@ -449,17 +447,17 @@ class _AskOptionRow extends StatelessWidget {
 }
 
 /// 上下文压缩确认卡片
-class AIChatCompactCard extends StatelessWidget {
+class AIAgentCompactCard extends StatelessWidget {
   final ValueChanged<bool> onResolve;
 
-  const AIChatCompactCard({super.key, required this.onResolve});
+  const AIAgentCompactCard({super.key, required this.onResolve});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     return Container(
-      key: const Key('ai-chat-compact-card'),
+      key: const Key('ai-compact-card'),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
@@ -475,25 +473,25 @@ class AIChatCompactCard extends StatelessWidget {
               Icon(Icons.compress, size: kIconSizeSmall, color: theme.colorScheme.primary),
               const SizedBox(width: kSpacingTiny),
               Text(
-                l10n.ai_chat_compact_title,
+                l10n.ai_compact_title,
                 style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
             ],
           ),
           const SizedBox(height: kSpacingSmall),
-          Text(l10n.ai_chat_compact_body, style: theme.textTheme.bodySmall),
+          Text(l10n.ai_compact_body, style: theme.textTheme.bodySmall),
           const SizedBox(height: kSpacingSmall),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               TextButton(
                 onPressed: () => onResolve(false),
-                child: Text(l10n.ai_chat_compact_cancel),
+                child: Text(l10n.ai_compact_cancel),
               ),
               const SizedBox(width: kSpacingTiny),
               FilledButton(
                 onPressed: () => onResolve(true),
-                child: Text(l10n.ai_chat_compact_continue),
+                child: Text(l10n.ai_compact_continue),
               ),
             ],
           ),

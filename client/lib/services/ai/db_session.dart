@@ -1,4 +1,4 @@
-import 'package:client/models/ai_chat.dart';
+import 'package:client/models/ai_session.dart';
 import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/models/sql_result_detail.dart';
@@ -9,10 +9,10 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'db_session.g.dart';
 
-/// High-level AI chat database-session actions over [AIChatDbSessionsRepo].
+/// High-level AI database-session actions over [AIDBSessionsRepo].
 @Riverpod(keepAlive: true)
-class AIChatDbSessionService extends _$AIChatDbSessionService {
-  AIChatDbSessionsRepo get _repo => ref.read(aiChatDbSessionsRepoProvider);
+class AIDBSessionsService extends _$AIDBSessionsService {
+  AIDBSessionsRepo get _repo => ref.read(aiDBSessionsRepoProvider);
 
   @override
   int build() {
@@ -23,48 +23,75 @@ class AIChatDbSessionService extends _$AIChatDbSessionService {
     state++;
   }
 
-  AIChatDbSessionsRepo _repoFor(AIChatSessionId sessionId) {
+  AIDBSessionsRepo _repoFor(AISessionId sessionId) {
     final repo = _repo;
     repo.ensureSession(sessionId, onChanged: _notify);
     return repo;
   }
 
   /// Creates the per-session state if needed. Safe to call repeatedly.
-  void ensureSession(AIChatSessionId sessionId) {
+  void ensureSession(AISessionId sessionId) {
     _repoFor(sessionId);
   }
 
-  List<AIChatDbSessionModel> dbSessionsOf(AIChatSessionId sessionId) => _repo.getDbSessions(sessionId);
+  List<AIDBSessionModel> dbSessionsOf(AISessionId sessionId) => _repo.getDbSessions(sessionId);
 
-  AIChatDbSessionModel? dbSessionOf(AIChatSessionId sessionId, SessionId dbSessionId) =>
+  AIDBSessionModel? dbSessionOf(AISessionId sessionId, SessionId dbSessionId) =>
       _repo.getDbSession(sessionId, dbSessionId);
 
-  Future<AIChatDbSessionModel> openSession(
-    AIChatSessionId sessionId, {
+  Future<AIDBSessionModel> openSession(
+    AISessionId sessionId, {
     required InstanceId instanceId,
     DatabaseRef? schema,
   }) async {
     final instance = ref.read(instancesServicesProvider.notifier).getInstanceById(instanceId);
     if (instance == null) {
-      throw AIChatDbException('instance_not_found', 'Database instance not found: ${instanceId.value}');
+      throw AIDBException('instance_not_found', 'Database instance not found: ${instanceId.value}');
     }
     final result = await _repoFor(sessionId).openSession(sessionId, instance: instance, schema: schema);
     _notify();
     return result;
   }
 
-  Future<void> reconnectSession(AIChatSessionId sessionId, SessionId dbSessionId) async {
+  /// Opens each mentioned database instance as a database session and returns
+  /// reference lines for the model. Opening failures fall back to instance
+  /// metadata so the model can still ask for an explicit session.
+  Future<List<String>> describeMentionedInstances(
+    AISessionId sessionId,
+    Iterable<String> names,
+  ) async {
+    final lines = <String>[];
+    final instances = ref.read(instancesServicesProvider.notifier);
+    for (final name in names) {
+      final instance = instances.getInstanceByName(name);
+      if (instance == null) continue;
+      try {
+        final dbSession = await openSession(sessionId, instanceId: instance.id);
+        lines.add(
+          '- session_id=${dbSession.id.value} (database session), instance=${instance.name} '
+          '(instance_id=${instance.id.value}), db_type=${dbSession.dbType.name}, ${instance.desc}',
+        );
+      } catch (_) {
+        lines.add(
+          '- instance=${instance.name} (instance_id=${instance.id.value}), db_type=${instance.dbType.name}, ${instance.desc}',
+        );
+      }
+    }
+    return lines;
+  }
+
+  Future<void> reconnectSession(AISessionId sessionId, SessionId dbSessionId) async {
     await _repoFor(sessionId).reconnectSession(sessionId, dbSessionId);
     _notify();
   }
 
-  Future<void> closeSession(AIChatSessionId sessionId, SessionId dbSessionId) async {
+  Future<void> closeSession(AISessionId sessionId, SessionId dbSessionId) async {
     await _repoFor(sessionId).closeSession(sessionId, dbSessionId);
     _notify();
   }
 
-  Future<AIChatDbSessionModel> setSessionSchema(
-    AIChatSessionId sessionId,
+  Future<AIDBSessionModel> setSessionSchema(
+    AISessionId sessionId,
     SessionId dbSessionId,
     String schemaText,
   ) async {
@@ -73,20 +100,20 @@ class AIChatDbSessionService extends _$AIChatDbSessionService {
     return result;
   }
 
-  SQLResultDetailModel runQuery(AIChatSessionId sessionId, SessionId dbSessionId, String sql) {
+  SQLResultDetailModel runQuery(AISessionId sessionId, SessionId dbSessionId, String sql) {
     final result = _repoFor(sessionId).runQuery(sessionId, dbSessionId, sql);
     _notify();
     return result;
   }
 
-  SQLResultDetailModel queryOf(AIChatSessionId sessionId, int queryId) => _repo.queryOf(sessionId, queryId);
+  SQLResultDetailModel queryOf(AISessionId sessionId, int queryId) => _repo.queryOf(sessionId, queryId);
 
-  List<SQLResultDetailModel> listQueries(AIChatSessionId sessionId, {SessionId? dbSessionId}) {
+  List<SQLResultDetailModel> listQueries(AISessionId sessionId, {SessionId? dbSessionId}) {
     return _repo.listQueries(sessionId, dbSessionId: dbSessionId);
   }
 
   Future<SQLResultDetailModel> waitQuery(
-    AIChatSessionId sessionId,
+    AISessionId sessionId,
     int queryId, {
     int timeoutMs = 30000,
   }) async {
@@ -95,14 +122,36 @@ class AIChatDbSessionService extends _$AIChatDbSessionService {
     return result;
   }
 
-  BaseQueryResult? queryResult(AIChatSessionId sessionId, int queryId) => _repo.queryResult(sessionId, queryId);
+  BaseQueryResult? queryResult(AISessionId sessionId, int queryId) => _repo.queryResult(sessionId, queryId);
 
-  void cancelQuery(AIChatSessionId sessionId, int queryId) {
+  /// Loads a completed query result as the JSON-serializable table exposed to
+  /// the run_script sandbox.
+  Future<Map<String, Object?>> getQueryResult(AISessionId sessionId, int queryId) async {
+    final result = queryResult(sessionId, queryId);
+    if (result == null) {
+      return {
+        'columns': <Map<String, Object?>>[],
+        'rows': <List<String>>[],
+        'rowCount': 0,
+      };
+    }
+    return {
+      'columns': [
+        for (final column in result.columns) {'name': column.name, 'type': column.dataType().name},
+      ],
+      'rows': [
+        for (final row in result.rows) [for (final value in row.values) value.getString() ?? ''],
+      ],
+      'rowCount': result.rows.length,
+    };
+  }
+
+  void cancelQuery(AISessionId sessionId, int queryId) {
     _repoFor(sessionId).cancelQuery(sessionId, queryId);
     _notify();
   }
 
-  Future<void> disposeSession(AIChatSessionId sessionId) async {
+  Future<void> disposeSession(AISessionId sessionId) async {
     await _repo.disposeSession(sessionId);
     _notify();
   }

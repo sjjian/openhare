@@ -7,9 +7,6 @@ import 'provider.dart';
 part 'tools.freezed.dart';
 part 'tools.g.dart';
 
-/// How dangerous a tool call is.
-enum ToolRisk { readOnly, write, destructive }
-
 /// Outcome status of one tool execution as seen by the host/UI.
 enum ToolResultStatus { ok, failed, cancelled }
 
@@ -87,22 +84,14 @@ class AgentTool {
   const AgentTool({
     required this.definition,
     required this.execute,
-    this.risk = ToolRisk.readOnly,
-    this.riskResolver,
     this.validator,
   });
 
   final LlmTool definition;
   final AgentToolExecute execute;
-  final ToolRisk risk;
-
-  /// Overrides [risk] when risk depends on raw arguments JSON.
-  final ToolRisk Function(String argumentsJson)? riskResolver;
 
   /// Optional raw-arguments sanity check used before asking for a non-stream retry.
   final bool Function(String argumentsJson)? validator;
 
   String get name => definition.name;
-
-  ToolRisk riskFor(String argumentsJson) => riskResolver?.call(argumentsJson) ?? risk;
 }

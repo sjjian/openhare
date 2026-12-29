@@ -1,63 +1,62 @@
 import 'dart:convert';
 
-import 'package:client/models/ai_chat_permission.dart';
+import 'package:client/models/ai_permission.dart';
 import 'package:client/models/ai_config.dart';
-import 'package:client/repositories/ai/permission.dart';
 import 'package:client/services/ai/prompt.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('tool permission policy round trips rules and resolves strictly', () {
-    const policy = AIChatPermissionPolicyModel(
+    const policy = AIPermissionPolicyModel(
       rules: [
-        AIChatPermissionRuleModel(
+        AIPermissionRuleModel(
           permissionTypeId: 'tool_call',
-          action: AIChatPermissionAction.write,
-          decision: AIChatPermissionDecision.allow,
+          action: AIPermissionAction.write,
+          decision: AIPermissionDecision.allow,
         ),
-        AIChatPermissionRuleModel(
+        AIPermissionRuleModel(
           permissionTypeId: 'tool_call',
-          action: AIChatPermissionAction.update,
-          decision: AIChatPermissionDecision.deny,
+          action: AIPermissionAction.update,
+          decision: AIPermissionDecision.deny,
         ),
-        AIChatPermissionRuleModel(
+        AIPermissionRuleModel(
           permissionTypeId: 'tool_call',
-          action: AIChatPermissionAction.update,
+          action: AIPermissionAction.update,
           target: 'instances_update',
-          decision: AIChatPermissionDecision.ask,
+          decision: AIPermissionDecision.ask,
         ),
       ],
     );
-    final restored = AIChatPermissionPolicyModel.fromJson(
+    final restored = AIPermissionPolicyModel.fromJson(
       jsonDecode(jsonEncode(policy.toJson())) as Map<String, dynamic>,
     );
     expect(
-      resolveAIChatPermission(
+      resolveAIPermission(
         policy: restored,
-        type: AIChatPermissionTypes.toolCall,
-        action: AIChatPermissionAction.query,
+        type: AIPermissionTypes.toolCall,
+        action: AIPermissionAction.query,
         target: 'queries_run',
       ),
-      AIChatPermissionDecision.allow,
+      AIPermissionDecision.allow,
     );
     expect(
-      resolveAIChatPermission(
+      resolveAIPermission(
         policy: restored,
-        type: AIChatPermissionTypes.toolCall,
-        action: AIChatPermissionAction.write,
+        type: AIPermissionTypes.toolCall,
+        action: AIPermissionAction.write,
         target: 'instances_create',
       ),
-      AIChatPermissionDecision.allow,
+      AIPermissionDecision.allow,
     );
     expect(
-      resolveAIChatPermission(
+      resolveAIPermission(
         policy: restored,
-        type: AIChatPermissionTypes.toolCall,
-        action: AIChatPermissionAction.update,
+        type: AIPermissionTypes.toolCall,
+        action: AIPermissionAction.update,
         target: 'instances_update',
-        mode: AIChatPermissionMode.headless,
+        mode: AIPermissionMode.headless,
       ),
-      AIChatPermissionDecision.deny,
+      AIPermissionDecision.deny,
     );
   });
 
@@ -75,13 +74,12 @@ void main() {
     expect(restored.token, 'secret');
   });
 
-  test('AI chat prompt includes sessions, tools and sandbox API docs', () {
-    final prompt = genAIChatSystemPrompt(
-      sessions: '- session_id=a, instance=mysql',
+  test('AI prompt includes tools and sandbox API docs', () {
+    final prompt = genAISystemPrompt(
       tools: 'queries_run({sessionId, sql})',
       api: 'getQueryResult(queryId)',
     );
-    expect(prompt, contains('session_id=a'));
+    expect(prompt, contains('sessions_list'));
     expect(prompt, contains('queries_run'));
     expect(prompt, contains('run_script'));
     expect(prompt, contains('getQueryResult'));

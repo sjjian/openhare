@@ -19,13 +19,13 @@ String _imageMimeFor(String? extension, String name) {
 }
 
 /// Picks images from disk as UI pending attachments.
-Future<List<LlmImage>> pickChatImages(
+Future<List<LlmImage>> pickAIImages(
   BuildContext context, {
   required bool vision,
 }) async {
   if (!vision) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(AppLocalizations.of(context)!.ai_chat_vision_required)),
+      SnackBar(content: Text(AppLocalizations.of(context)!.ai_vision_required)),
     );
     return const [];
   }
@@ -50,12 +50,12 @@ Future<List<LlmImage>> pickChatImages(
   return images;
 }
 
-class ChatImageThumbnail extends StatelessWidget {
+class AIImageThumbnail extends StatelessWidget {
   final LlmImage image;
   final double size;
   final VoidCallback? onRemove;
 
-  const ChatImageThumbnail({
+  const AIImageThumbnail({
     super.key,
     required this.image,
     this.size = 96,
@@ -115,7 +115,7 @@ class ChatImageThumbnail extends StatelessWidget {
                   customBorder: const CircleBorder(),
                   onTap: onRemove,
                   child: Tooltip(
-                    message: AppLocalizations.of(context)!.ai_chat_remove_image,
+                    message: AppLocalizations.of(context)!.ai_remove_image,
                     child: Padding(
                       padding: const EdgeInsets.all(3),
                       child: Icon(
@@ -147,7 +147,7 @@ class MessageImagesRow extends StatelessWidget {
       spacing: kSpacingSmall,
       runSpacing: kSpacingSmall,
       children: [
-        for (final image in images) ChatImageThumbnail(image: image, size: size),
+        for (final image in images) AIImageThumbnail(image: image, size: size),
       ],
     );
   }

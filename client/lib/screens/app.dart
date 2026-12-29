@@ -1,12 +1,12 @@
 import 'package:client/models/sessions.dart';
-import 'package:client/screens/ai_chats/ai_chats.dart';
+import 'package:client/screens/ai_sessions/ai_sessions.dart';
 import 'package:client/screens/instances/instance_tables.dart';
 import 'package:client/screens/page_skeleton.dart';
 import 'package:client/screens/settings/settings.dart';
 import 'package:client/screens/about/about.dart';
 import 'package:client/screens/sessions/sessions.dart';
 import 'dart:async';
-import 'package:client/services/ai/sessions.dart';
+import 'package:client/services/ai/agent.dart';
 import 'package:client/services/ai/mcp.dart';
 import 'package:client/services/sessions/sessions.dart';
 import 'package:client/services/settings/settings.dart';
@@ -38,7 +38,7 @@ class App extends HookConsumerWidget {
       ),
       GoRoute(
         path: "/ai",
-        pageBuilder: (context, state) => const NoTransitionPage<void>(child: AIChatsPage()),
+        pageBuilder: (context, state) => const NoTransitionPage<void>(child: AISessionsPage()),
       ),
       GoRoute(
         path: "/tasks",
@@ -163,7 +163,7 @@ class _ScaffoldWithNavRailState extends State<ScaffoldWithNavRail> {
               NavigationRailDestination(
                 icon: Icon(Icons.auto_awesome, color: Colors.purple[600]),
                 label: Text(
-                  AppLocalizations.of(context)!.ai_chats,
+                  AppLocalizations.of(context)!.ai_sessions,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -275,7 +275,7 @@ class _WindowListener with WindowListener {
       ref.read(sessionsServicesProvider.notifier).saveCode(session.sessionId);
     }
     await ref.read(mcpServiceProvider.notifier).shutdown();
-    await ref.read(aIChatSessionServiceProvider.notifier).shutdown();
+    await ref.read(aIAgentServiceProvider.notifier).shutdown();
     await windowManager.destroy();
   }
 }

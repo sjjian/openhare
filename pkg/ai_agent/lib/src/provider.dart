@@ -273,6 +273,9 @@ class LlmCompletion {
 abstract class LlmProvider {
   String get name;
 
+  /// Context window configured for this LLM endpoint/model.
+  int get contextWindowTokens => LlmUsage.contextWindowTokens;
+
   /// Completes [request], yielding text deltas and then either tool calls or
   /// a finished event. A provider that cannot stream still yields one text
   /// delta with the whole reply.

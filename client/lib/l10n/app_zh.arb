@@ -141,12 +141,12 @@
     "tip_dangerous_sql_title": "执行查询",
     "tip_dangerous_sql_desc": "该 SQL 可能带来较大影响，是否继续执行？",
     "tip_dangerous_sql_footer_hint": "可以通过配置项忽略这个步骤",
-    "ai_chat_input_tip": "请输入你的问题...",
-    "ai_chat_mention_db_resources": "数据库资源",
-    "ai_chat_table_tip": "请在左上角选择一个 schema 后才可以使用表进行AI问答",
-    "ai_chat_guide_tip": "没有添加模型，无法使用对话问答功能",
-    "ai_chat_guide_tip_add_model": "添加模型",
-    "ai_chat_table_tip_more_than_10": "表过多，超过10，可能影响性能并消耗过多token",
+    "ai_input_tip": "请输入你的问题...",
+    "ai_mention_db_resources": "数据库资源",
+    "ai_table_tip": "请在左上角选择一个 schema 后才可以使用表进行AI问答",
+    "ai_guide_tip": "没有添加模型，无法使用对话问答功能",
+    "ai_guide_tip_add_model": "添加模型",
+    "ai_table_tip_more_than_10": "表过多，超过10，可能影响性能并消耗过多token",
     "button_tooltip_send_message": "发送消息",
     "button_tooltip_stop_chat": "中止生成",
     "button_tooltip_run_sql": "执行SQL在当前标签",
@@ -302,8 +302,8 @@
     "@error_directory_no_permission_macos": {
       "description": "macOS 目录无读写权限错误消息"
     },
-    "ai_chat_result_rows_returned": "返回行数: {count}",
-    "@ai_chat_result_rows_returned": {
+    "ai_result_rows_returned": "返回行数: {count}",
+    "@ai_result_rows_returned": {
       "description": "AI对话结果返回行数",
       "placeholders": {
         "count": {
@@ -312,8 +312,8 @@
         }
       }
     },
-    "ai_chat_result_rows_affected": "影响行数: {count}",
-    "@ai_chat_result_rows_affected": {
+    "ai_result_rows_affected": "影响行数: {count}",
+    "@ai_result_rows_affected": {
       "description": "AI对话结果影响行数",
       "placeholders": {
         "count": {
@@ -322,8 +322,8 @@
         }
       }
     },
-    "ai_chat_execution_time": "执行时间: {time}",
-    "@ai_chat_execution_time": {
+    "ai_execution_time": "执行时间: {time}",
+    "@ai_execution_time": {
       "description": "AI对话执行时间",
       "placeholders": {
         "time": {
@@ -331,60 +331,60 @@
         }
       }
     },
-    "ai_chat_tool_execute_query": "执行查询",
-    "@ai_chat_tool_execute_query": {
+    "ai_tool_execute_query": "执行查询",
+    "@ai_tool_execute_query": {
       "description": "AI对话工具执行查询名称"
     },
-    "ai_chat_execution_success": "执行成功",
-    "@ai_chat_execution_success": {
+    "ai_execution_success": "执行成功",
+    "@ai_execution_success": {
       "description": "AI对话执行成功状态"
     },
-    "ai_chat_execution_failed": "执行失败",
-    "@ai_chat_execution_failed": {
+    "ai_execution_failed": "执行失败",
+    "@ai_execution_failed": {
       "description": "AI对话执行失败状态"
     },
-    "ai_chat_execution_cancelled": "已取消",
-    "@ai_chat_execution_cancelled": {
+    "ai_execution_cancelled": "已取消",
+    "@ai_execution_cancelled": {
       "description": "AI对话用户取消执行工具"
     },
-    "ai_chat_thinking_process": "思考过程",
-    "@ai_chat_thinking_process": {
+    "ai_thinking_process": "思考过程",
+    "@ai_thinking_process": {
       "description": "AI对话思考过程标签"
     },
-    "ai_chat_thinking": "正在思考...",
-    "@ai_chat_thinking": {
+    "ai_thinking": "正在思考...",
+    "@ai_thinking": {
       "description": "AI对话思考消息"
     },
-    "ai_chat_waiting_api": "等待接口返回",
-    "@ai_chat_waiting_api": {
+    "ai_waiting_api": "等待接口返回",
+    "@ai_waiting_api": {
       "description": "AI对话等待服务端首包"
     },
-    "ai_chat_budget_tooltip_loop": "循环：{used}/{limit}",
-    "@ai_chat_budget_tooltip_loop": {
+    "ai_budget_tooltip_loop": "循环：{used}/{limit}",
+    "@ai_budget_tooltip_loop": {
       "description": "AI对话预算提示-循环",
       "placeholders": {
         "used": { "type": "String" },
         "limit": { "type": "String" }
       }
     },
-    "ai_chat_budget_tooltip_context": "上下文：{used}/{limit} tokens",
-    "@ai_chat_budget_tooltip_context": {
+    "ai_budget_tooltip_context": "上下文：{used}/{limit} tokens",
+    "@ai_budget_tooltip_context": {
       "description": "AI对话预算提示-上下文",
       "placeholders": {
         "used": { "type": "String" },
         "limit": { "type": "String" }
       }
     },
-    "ai_chat_budget_context_hard_stopped": "已达到上下文上限；无法继续",
-    "@ai_chat_budget_context_hard_stopped": {
+    "ai_budget_context_hard_stopped": "已达到上下文上限；无法继续",
+    "@ai_budget_context_hard_stopped": {
       "description": "AI对话上下文已达上限提示"
     },
-    "ai_chat_tool_confirm_run": "执行",
-    "@ai_chat_tool_confirm_run": {
+    "ai_tool_confirm_run": "执行",
+    "@ai_tool_confirm_run": {
       "description": "AI 工具 SQL 确认按钮"
     },
-    "ai_chat_tool_confirm_decline": "取消",
-    "@ai_chat_tool_confirm_decline": {
+    "ai_tool_confirm_decline": "取消",
+    "@ai_tool_confirm_decline": {
       "description": "AI 工具 SQL 取消按钮"
     },
     "paginated_total_filtered": "总数 {filteredCount}/{count}",
@@ -453,86 +453,85 @@
     "@about_more_info": {
       "description": "更多信息区块标题"
     },
-  "ai_chat_tool_ask": "提问",
-  "ai_chat_ask_title": "AI 提问",
-  "ai_chat_ask_other": "其他回答",
-  "ai_chat_ask_skip": "跳过",
-  "ai_chat_ask_continue": "继续",
-  "ai_chat_compact_title": "上下文接近上限",
-  "ai_chat_compact_body": "是否将较早的对话压缩为摘要后继续？",
-  "ai_chat_compact_continue": "压缩并继续",
-  "ai_chat_compact_cancel": "取消",
-  "ai_chat_attach_image": "添加图片",
-  "ai_chat_remove_image": "移除图片",
-  "ai_chat_vision_required": "当前模型不支持图片输入",
-  "ai_chat_dismiss": "关闭",
-  "ai_chats": "AI 对话",
-  "ai_chat_new_conversation": "新对话",
-  "ai_chat_rename": "重命名",
-  "ai_chat_rename_title": "重命名对话",
-  "ai_chat_name": "名称",
-  "ai_chat_delete_title": "关闭 AI 对话",
-  "ai_chat_delete_desc": "关闭该 AI 对话会同时回收它维护的数据库会话。",
-  "ai_chat_db_sessions": "数据库会话",
-  "ai_chat_add_db_session": "添加数据库会话",
-  "ai_chat_instance": "实例",
-  "ai_chat_schema": "Schema（可选）",
-  "ai_chat_default_schema": "默认 schema",
-  "ai_chat_reconnect": "重新连接",
-  "ai_chat_remove": "移除",
-  "ai_chat_no_sessions": "还没有数据库会话，可手动添加或在输入框用 @ 引用实例。",
-  "ai_chat_state_connected": "已连接",
-  "ai_chat_state_disconnected": "未连接",
-  "ai_chat_state_connecting": "连接中...",
-  "ai_chat_state_executing": "执行中...",
-  "ai_chat_state_unhealthy": "连接异常",
-  "ai_chat_state_failed": "连接失败",
-  "ai_chat_confirm_settings": "确认策略",
-  "ai_chat_schema_load_failed": "加载 schema 失败，将使用默认 schema。",
-  "ai_chat_no_instances": "没有可用的数据库实例。",
-  "ai_chat_error_no_model": "未配置可用的 AI 模型。",
-  "ai_chat_error_vision_unsupported": "当前模型不支持图片输入。",
-  "ai_chat_error_empty_message": "消息内容为空。",
-  "ai_chat_error_max_turns": "已达到单轮最大工具调用次数。",
-  "ai_chat_error_runtime": "AI 请求执行失败。",
-  "ai_chat_error_sql_empty": "SQL 语句为空。",
-  "ai_chat_error_session_not_found": "数据库会话不存在。",
-  "ai_chat_error_session_not_connected": "数据库会话未连接。",
-  "ai_chat_error_empty_result": "查询返回空结果。",
-  "ai_chat_error_instance_not_found": "数据库实例不存在。",
-  "ai_chat_error_instance_required": "需要指定数据库实例。",
-  "ai_chat_error_schema_not_found": "未找到指定的 schema。",
-  "ai_chat_error_table_not_found": "未找到指定的数据表。",
-  "ai_chat_error_unknown_session": "未找到受管数据库会话。",
-  "ai_chat_error_invalid_arguments": "工具参数无效。",
-  "ai_chat_error_tool_failed": "工具执行失败。",
-  "ai_chat_tool_run_script": "运行脚本",
-  "ai_chat_runtime_queries": "查询记录",
-  "ai_chat_permissions": "权限设置",
-  "ai_chat_permission_button": "权限",
-  "ai_chat_permission_hint": "控制 AI 调用数据库工具时的行为",
-  "ai_chat_permission_reset": "恢复默认",
-  "ai_chat_capability_query": "查询",
-  "ai_chat_capability_read": "读取",
-  "ai_chat_capability_write": "写入",
-  "ai_chat_capability_update": "更新",
-  "ai_chat_capability_delete": "删除",
-  "ai_chat_permission_allow": "允许",
-  "ai_chat_permission_ask": "询问",
-  "ai_chat_permission_deny": "拒绝",
-  "ai_chat_sql_result": "SQL 结果",
-  "ai_chat_query_empty": "该数据库会话尚未执行查询",
-  "ai_chat_expand_result": "放大查看",
-  "ai_chat_latest_query": "最新",
+  "ai_tool_ask": "提问",
+  "ai_ask_title": "AI 提问",
+  "ai_ask_other": "其他回答",
+  "ai_ask_skip": "跳过",
+  "ai_ask_continue": "继续",
+  "ai_compact_title": "上下文接近上限",
+  "ai_compact_body": "是否将较早的对话压缩为摘要后继续？",
+  "ai_compact_continue": "压缩并继续",
+  "ai_compact_cancel": "取消",
+  "ai_attach_image": "添加图片",
+  "ai_remove_image": "移除图片",
+  "ai_vision_required": "当前模型不支持图片输入",
+  "ai_dismiss": "关闭",
+  "ai_sessions": "AI 对话",
+  "ai_new_conversation": "新对话",
+  "ai_rename": "重命名",
+  "ai_rename_title": "重命名对话",
+  "ai_name": "名称",
+  "ai_delete_title": "关闭 AI 对话",
+  "ai_delete_desc": "关闭该 AI 对话会同时回收它维护的数据库会话。",
+  "ai_db_sessions": "数据库会话",
+  "ai_add_db_session": "添加数据库会话",
+  "ai_instance": "实例",
+  "ai_schema": "Schema（可选）",
+  "ai_default_schema": "默认 schema",
+  "ai_reconnect": "重新连接",
+  "ai_remove": "移除",
+  "ai_no_sessions": "还没有数据库会话，可手动添加或在输入框用 @ 引用实例。",
+  "ai_state_connected": "已连接",
+  "ai_state_disconnected": "未连接",
+  "ai_state_connecting": "连接中...",
+  "ai_state_executing": "执行中...",
+  "ai_state_unhealthy": "连接异常",
+  "ai_state_failed": "连接失败",
+  "ai_confirm_settings": "确认策略",
+  "ai_schema_load_failed": "加载 schema 失败，将使用默认 schema。",
+  "ai_no_instances": "没有可用的数据库实例。",
+  "ai_error_no_model": "未配置可用的 AI 模型。",
+  "ai_error_vision_unsupported": "当前模型不支持图片输入。",
+  "ai_error_empty_message": "消息内容为空。",
+  "ai_error_runtime": "AI 请求执行失败。",
+  "ai_error_sql_empty": "SQL 语句为空。",
+  "ai_error_session_not_found": "数据库会话不存在。",
+  "ai_error_session_not_connected": "数据库会话未连接。",
+  "ai_error_empty_result": "查询返回空结果。",
+  "ai_error_instance_not_found": "数据库实例不存在。",
+  "ai_error_instance_required": "需要指定数据库实例。",
+  "ai_error_schema_not_found": "未找到指定的 schema。",
+  "ai_error_table_not_found": "未找到指定的数据表。",
+  "ai_error_unknown_session": "未找到受管数据库会话。",
+  "ai_error_invalid_arguments": "工具参数无效。",
+  "ai_error_tool_failed": "工具执行失败。",
+  "ai_tool_run_script": "运行脚本",
+  "ai_runtime_queries": "查询记录",
+  "ai_permissions": "权限设置",
+  "ai_permission_button": "权限",
+  "ai_permission_hint": "控制 AI 调用数据库工具时的行为",
+  "ai_permission_reset": "恢复默认",
+  "ai_capability_query": "查询",
+  "ai_capability_read": "读取",
+  "ai_capability_write": "写入",
+  "ai_capability_update": "更新",
+  "ai_capability_delete": "删除",
+  "ai_permission_allow": "允许",
+  "ai_permission_ask": "询问",
+  "ai_permission_deny": "拒绝",
+  "ai_sql_result": "SQL 结果",
+  "ai_query_empty": "该数据库会话尚未执行查询",
+  "ai_expand_result": "放大查看",
+  "ai_latest_query": "最新",
   "mcp_capabilities": "允许的能力",
-  "ai_chat_approval_run_sql": "执行 SQL 语句",
-  "ai_chat_approval_run_dangerous_sql": "执行危险 SQL",
-  "ai_chat_approval_open_session": "打开数据库会话",
-  "ai_chat_approval_close_session": "关闭数据库会话",
-  "ai_chat_approval_set_schema": "切换当前 schema",
-  "ai_chat_approval_create_instance": "创建数据库实例",
-  "ai_chat_approval_update_instance": "更新数据库实例",
-  "ai_chat_approval_delete_instance": "删除数据库实例",
+  "ai_approval_run_sql": "执行 SQL 语句",
+  "ai_approval_run_dangerous_sql": "执行危险 SQL",
+  "ai_approval_open_session": "打开数据库会话",
+  "ai_approval_close_session": "关闭数据库会话",
+  "ai_approval_set_schema": "切换当前 schema",
+  "ai_approval_create_instance": "创建数据库实例",
+  "ai_approval_update_instance": "更新数据库实例",
+  "ai_approval_delete_instance": "删除数据库实例",
   "settings_tab_mcp": "MCP",
   "mcp_title": "本地 MCP 服务",
   "mcp_description": "仅通过本机回环 MCP 端点暴露 run_script 与数据库工具。MCP 使用静态权限模式。",
@@ -546,5 +545,5 @@
   "mcp_reset_token": "重置令牌",
   "mcp_copy_token": "复制令牌",
   "mcp_status": "状态",
-  "ai_chat_tool_show_widget": "组件"
+  "ai_tool_show_widget": "组件"
 }

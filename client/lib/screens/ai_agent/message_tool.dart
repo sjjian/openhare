@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:ai_agent/ai_agent.dart';
 import 'package:client/l10n/app_localizations.dart';
-import 'package:client/screens/ai_chat/chat_error_text.dart';
+import 'package:client/screens/ai_agent/ai_error_text.dart';
 import 'package:client/widgets/const.dart';
 import 'package:flutter/material.dart';
 
@@ -58,10 +58,10 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
   String _title(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return switch (_kind) {
-      'ask' => l10n.ai_chat_tool_ask,
-      'run_script' => l10n.ai_chat_tool_run_script,
-      'show_widget' => l10n.ai_chat_tool_show_widget,
-      'queries_run' => l10n.ai_chat_tool_execute_query,
+      'ask' => l10n.ai_tool_ask,
+      'run_script' => l10n.ai_tool_run_script,
+      'show_widget' => l10n.ai_tool_show_widget,
+      'queries_run' => l10n.ai_tool_execute_query,
       _ => _kind.isEmpty ? 'tool' : _kind,
     };
   }
@@ -92,9 +92,9 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
   String _statusLabel(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return switch (_status) {
-      ToolResultStatus.ok => l10n.ai_chat_execution_success,
-      ToolResultStatus.cancelled => l10n.ai_chat_execution_cancelled,
-      ToolResultStatus.failed => l10n.ai_chat_execution_failed,
+      ToolResultStatus.ok => l10n.ai_execution_success,
+      ToolResultStatus.cancelled => l10n.ai_execution_cancelled,
+      ToolResultStatus.failed => l10n.ai_execution_failed,
     };
   }
 
@@ -114,7 +114,7 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
 
   Widget _buildDataBody(BuildContext context, Map<String, Object?> data) {
     final l10n = AppLocalizations.of(context)!;
-    final error = aiChatToolErrorText(context, data);
+    final error = aiToolErrorText(context, data);
     if (_status != ToolResultStatus.ok && (data['error'] != null || data['message'] != null)) {
       return _sectionText(context, error, color: Theme.of(context).colorScheme.error);
     }
@@ -124,9 +124,9 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
       final answer = label.isNotEmpty
           ? label
           : _status == ToolResultStatus.cancelled
-          ? l10n.ai_chat_execution_cancelled
+          ? l10n.ai_execution_cancelled
           : _status != ToolResultStatus.ok
-          ? aiChatToolErrorText(context, data)
+          ? aiToolErrorText(context, data)
           : '';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,

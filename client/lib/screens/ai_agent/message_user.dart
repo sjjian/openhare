@@ -1,5 +1,5 @@
 import 'package:ai_agent/ai_agent.dart';
-import 'package:client/screens/ai_chat/chat_image.dart';
+import 'package:client/screens/ai_agent/ai_image.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/mention_text.dart';
 import 'package:flutter/material.dart';

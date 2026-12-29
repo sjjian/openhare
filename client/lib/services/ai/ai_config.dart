@@ -28,6 +28,10 @@ class LLMAgentService extends _$LLMAgentService {
     ref.invalidateSelf();
   }
 
+  LLMAgentModel? getAgent(LLMAgentId id) => state.agents[id];
+
+  LLMAgentModel? getLastUsedAgent() => state.lastUsedLLMAgent;
+
   void updateLastUsedLLMAgent(LLMAgentId id) {
     ref.read(lLMAgentRepoProvider).updateLastUsedLLMAgent(id);
     ref.invalidateSelf();
@@ -162,5 +166,6 @@ OpenAiCompatibleProvider createLLMProvider(LLMAgentSettingModel setting) {
     model: modelName,
     name: setting.provider.name,
     vision: setting.vision,
+    contextWindowTokens: setting.contextWindow > 0 ? setting.contextWindow : LlmUsage.contextWindowTokens,
   );
 }

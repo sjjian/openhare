@@ -20,6 +20,7 @@ class OpenAiCompatibleProvider extends LlmProvider {
     this.model = 'gpt-4o-mini',
     this.name = 'openai',
     this.vision = false,
+    this.contextWindowTokens = LlmUsage.contextWindowTokens,
     this.headers = const {},
     this.readImage,
     http.Client? client,
@@ -35,6 +36,9 @@ class OpenAiCompatibleProvider extends LlmProvider {
 
   /// When false, pictures stay out of the request body.
   final bool vision;
+
+  @override
+  final int contextWindowTokens;
   final Map<String, String> headers;
   final ImageBytesReader? readImage;
   final http.Client _client;

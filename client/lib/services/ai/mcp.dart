@@ -2,16 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:client/models/ai_chat.dart';
-import 'package:client/models/ai_chat_permission.dart';
+import 'package:client/models/ai_session.dart';
+import 'package:client/models/ai_permission.dart';
 import 'package:client/models/ai_config.dart';
 import 'package:client/repositories/ai/mcp.dart';
-import 'package:client/repositories/ai/agent.dart';
 import 'package:client/repositories/ai/permission.dart';
-import 'package:client/repositories/ai/sandbox_api.dart';
-import 'package:client/repositories/ai/tool_api.dart';
 import 'package:js_sandbox/js_sandbox.dart';
+import 'package:client/services/ai/agent.dart';
 import 'package:client/services/ai/db_session.dart';
+import 'package:client/services/instances/instances.dart';
 import 'package:client/services/ai/tools.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
@@ -19,14 +18,13 @@ import 'package:uuid/uuid.dart';
 part 'mcp.g.dart';
 
 const String mcpServerName = 'openhare';
-const AIChatSessionId mcpSessionId = AIChatSessionId(value: -1);
-const String mcpToolName = runScriptToolName;
+const AISessionId mcpSessionId = AISessionId(value: -1);
 
-/// Local loopback MCP HTTP server backed by a hidden AI chat session.
+/// Local loopback MCP HTTP server backed by a hidden AI session.
 ///
-/// The external MCP surface exposes only `run_script`; database sessions,
-/// query ids and result stores stay inside the hidden AI chat session and are
-/// never visible over MCP.
+/// The external MCP surface exposes tools marked [AITool.exposeToMcp];
+/// database sessions, query ids and result stores stay inside the hidden AI
+/// session and are never visible over MCP.
 @Riverpod(keepAlive: true)
 class McpService extends _$McpService {
   HttpServer? _server;
@@ -88,7 +86,7 @@ class McpService extends _$McpService {
         await _startServer(normalized);
       }
     } else {
-      await _disposeSessionState();
+      await _disposeSessionResources();
       await _closeServer();
     }
     _notify();
@@ -124,9 +122,8 @@ class McpService extends _$McpService {
     }
   }
 
-  Future<void> _disposeSessionState() async {
-    await ref.read(aiChatAgentRepoProvider).disposeSession(mcpSessionId);
-    await ref.read(aIChatDbSessionServiceProvider.notifier).disposeSession(mcpSessionId);
+  Future<void> _disposeSessionResources() async {
+    await ref.read(aIAgentServiceProvider.notifier).disposeSessionResources(mcpSessionId);
   }
 
   Future<void> _closeServer() async {
@@ -139,7 +136,7 @@ class McpService extends _$McpService {
   }
 
   Future<void> shutdown() => _serialized(() async {
-    await _disposeSessionState();
+    await _disposeSessionResources();
     await _closeServer();
   });
 
@@ -245,35 +242,15 @@ class McpService extends _$McpService {
       case 'ping':
         return _rpcResult(id, const {});
       case 'tools/list':
-        final toolRepo = ref.read(aiChatToolRepoProvider);
         return _rpcResult(id, {
           'tools': [
-            {
-              'name': mcpToolName,
-              'description':
-                  '${runScriptToolDescription.trim()}\n\n${ref.read(aiChatSandboxApiRepoProvider).documentation()}',
-              'inputSchema': {
-                'type': 'object',
-                'properties': {
-                  'source': {
-                    'type': 'string',
-                    'description':
-                        'JavaScript source executed as an async function body; use await getQueryResult(queryId) and return a small JSON-safe value.',
-                  },
+            for (final tool in kAITools)
+              if (tool.exposeToMcp)
+                {
+                  'name': tool.name,
+                  'description': tool.definition.description,
+                  'inputSchema': tool.definition.parameters,
                 },
-                'required': ['source'],
-              },
-            },
-            for (final tool in toolRepo.tools)
-              {
-                'name': tool.name,
-                'description': '${tool.signature} — ${tool.description}',
-                'inputSchema': {
-                  'type': 'object',
-                  'properties': <String, Object?>{},
-                  'additionalProperties': true,
-                },
-              },
           ],
         });
       case 'tools/call':
@@ -297,49 +274,28 @@ class McpService extends _$McpService {
     final arguments = params['arguments'] is Map
         ? Map<String, Object?>.from(params['arguments'] as Map)
         : const <String, Object?>{};
-    if (name == mcpToolName) {
-      final source = '${arguments['source'] ?? ''}';
-      if (source.trim().isEmpty) {
-        return _toolContent(
-          {'ok': false, 'errorCode': 'invalid_arguments', 'error': 'source is required'},
-          isError: true,
-        );
-      }
-      final result = await ref.read(aiChatAgentRepoProvider).runScript(sessionId: mcpSessionId, source: source);
-      return _toolContent(
-        {
-          'ok': result.ok,
-          if (result.ok) 'value': result.value,
-          if (!result.ok) 'error': result.error ?? '',
-          if (!result.ok) 'errorCode': result.errorCode ?? '',
-        },
-        isError: !result.ok,
-      );
-    }
-    final toolRepo = ref.read(aiChatToolRepoProvider);
-    final descriptor = toolRepo.tools.where((tool) => tool.name == name).firstOrNull;
-    if (descriptor == null) {
+    final tool = kAITools.where((item) => item.name == name && item.exposeToMcp).firstOrNull;
+    if (tool == null) {
       return _toolContent(
         {'ok': false, 'errorCode': 'unknown_tool', 'error': 'Unknown tool: $name'},
         isError: true,
       );
     }
     try {
-      final action = descriptor.resolvePermissionAction?.call(mcpSessionId, arguments);
-      if (action != null) {
-        await ref
-            .read(aiChatPermissionRepoProvider)
-            .authorizeTool(
-              sessionId: mcpSessionId,
-              toolName: name,
-              action: action,
-              permissions: config.permissions,
-              params: arguments,
-              mode: AIChatPermissionMode.headless,
-            );
-      }
-      final value = await toolRepo.invoke(sessionId: mcpSessionId, name: name, params: arguments);
-      return _toolContent({'ok': true, 'value': value}, isError: false);
+      final value = await executeAITool(
+        tools: kAITools,
+        name: name,
+        params: arguments,
+        sessionId: mcpSessionId,
+        permissions: config.permissions,
+        permissionMode: AIPermissionMode.headless,
+        runScript: (source) => ref.read(aIAgentServiceProvider.notifier).runScript(mcpSessionId, source),
+        dbSessions: ref.read(aIDBSessionsServiceProvider.notifier),
+        instances: ref.read(instancesServicesProvider.notifier),
+        permissionRepo: ref.read(aiPermissionRepoProvider),
+      );
+      final payload = tool.toMcpResult(value);
+      return _toolContent(payload, isError: payload['ok'] == false);
     } on ScriptCallException catch (error) {
       return _toolContent(
         {

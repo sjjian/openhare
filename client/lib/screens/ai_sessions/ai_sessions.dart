@@ -1,9 +1,9 @@
 import 'package:client/l10n/app_localizations.dart';
-import 'package:client/models/ai_chat.dart';
-import 'package:client/screens/ai_chats/side_panel.dart';
-import 'package:client/screens/ai_chats/chat_view.dart';
+import 'package:client/models/ai_session.dart';
+import 'package:client/screens/ai_sessions/side_panel.dart';
+import 'package:client/screens/ai_sessions/session_view.dart';
 import 'package:client/screens/page_skeleton.dart';
-import 'package:client/screens/ai_chat/chat_guide.dart';
+import 'package:client/screens/ai_agent/ai_guide.dart';
 import 'package:client/services/ai/sessions.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/dialog.dart';
@@ -12,50 +12,50 @@ import 'package:client/widgets/tab_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AIChatsPage extends StatelessWidget {
-  const AIChatsPage({super.key});
+class AISessionsPage extends StatelessWidget {
+  const AISessionsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     return const PageSkeleton(
-      key: Key('ai_chats'),
-      topBar: AIChatTabs(),
-      child: AIChatsBody(),
+      key: Key('ai_sessions'),
+      topBar: AISessionsTabs(),
+      child: AISessionsBody(),
     );
   }
 }
 
-class AIChatTabs extends ConsumerWidget {
-  const AIChatTabs({super.key});
+class AISessionsTabs extends ConsumerWidget {
+  const AISessionsTabs({super.key});
 
-  void _closeChat(BuildContext context, WidgetRef ref, AIChatSessionModel chat) {
+  void _closeChat(BuildContext context, WidgetRef ref, AISessionModel chat) {
     final l10n = AppLocalizations.of(context)!;
     doActionDialog(
       context,
-      l10n.ai_chat_delete_title,
-      l10n.ai_chat_delete_desc,
+      l10n.ai_delete_title,
+      l10n.ai_delete_desc,
       () {
-        ref.read(aIChatSessionServiceProvider.notifier).deleteSession(chat.id);
+        ref.read(aISessionsServiceProvider.notifier).deleteSession(chat.id);
       },
       icon: Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
     );
   }
 
-  Future<void> _renameChat(BuildContext context, WidgetRef ref, AIChatSessionModel chat) async {
+  Future<void> _renameChat(BuildContext context, WidgetRef ref, AISessionModel chat) async {
     final l10n = AppLocalizations.of(context)!;
     final controller = TextEditingController(text: chat.title);
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
-        title: Text(l10n.ai_chat_rename_title, style: Theme.of(context).textTheme.titleLarge),
+        title: Text(l10n.ai_rename_title, style: Theme.of(context).textTheme.titleLarge),
         content: SizedBox(
           width: 320,
           child: TextField(
             controller: controller,
             autofocus: true,
             decoration: InputDecoration(
-              labelText: l10n.ai_chat_name,
+              labelText: l10n.ai_name,
               border: const OutlineInputBorder(),
             ),
             onSubmitted: (value) => Navigator.of(context).pop(value),
@@ -75,13 +75,13 @@ class AIChatTabs extends ConsumerWidget {
     );
     controller.dispose();
     if (result != null) {
-      ref.read(aIChatSessionsServiceProvider.notifier).updateSessionTitle(chat.id, result);
+      ref.read(aISessionsServiceProvider.notifier).updateTitle(chat.id, result);
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(aIChatSessionsServiceProvider);
+    final list = ref.watch(aISessionsServiceProvider);
     final chats = list.sessions;
     final selectedId = list.selectedSessionId;
     final l10n = AppLocalizations.of(context)!;
@@ -102,10 +102,10 @@ class AIChatTabs extends ConsumerWidget {
                 borderRadius: const BorderRadius.all(Radius.circular(8)),
               ),
               addTab: () {
-                ref.read(aIChatSessionsServiceProvider.notifier).newSession();
+                ref.read(aISessionsServiceProvider.notifier).newSession();
               },
               onReorder: (oldIndex, newIndex) {
-                ref.read(aIChatSessionsServiceProvider.notifier).reorderSessions(oldIndex, newIndex);
+                ref.read(aISessionsServiceProvider.notifier).reorderSessions(oldIndex, newIndex);
               },
               tabs: [
                 for (final chat in chats)
@@ -115,13 +115,13 @@ class AIChatTabs extends ConsumerWidget {
                       size: kIconSizeSmall,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
-                    label: chat.title.trim().isEmpty ? l10n.ai_chat_new_conversation : chat.title,
+                    label: chat.title.trim().isEmpty ? l10n.ai_new_conversation : chat.title,
                     selected: chat.id == selectedId,
                     items: <PopupMenuEntry>[
                       PopupMenuItem<String>(
                         height: 30,
                         onTap: () => _renameChat(context, ref, chat),
-                        child: Text(l10n.ai_chat_rename),
+                        child: Text(l10n.ai_rename),
                       ),
                       PopupMenuItem<String>(
                         height: 30,
@@ -130,7 +130,7 @@ class AIChatTabs extends ConsumerWidget {
                       ),
                     ],
                     onTap: () {
-                      ref.read(aIChatSessionsServiceProvider.notifier).selectSession(chat.id);
+                      ref.read(aISessionsServiceProvider.notifier).selectSession(chat.id);
                     },
                     onDeleted: () {
                       _closeChat(context, ref, chat);
@@ -145,14 +145,14 @@ class AIChatTabs extends ConsumerWidget {
   }
 }
 
-class AIChatsBody extends ConsumerStatefulWidget {
-  const AIChatsBody({super.key});
+class AISessionsBody extends ConsumerStatefulWidget {
+  const AISessionsBody({super.key});
 
   @override
-  ConsumerState<AIChatsBody> createState() => _AIChatsBodyState();
+  ConsumerState<AISessionsBody> createState() => _AISessionsBodyState();
 }
 
-class _AIChatsBodyState extends ConsumerState<AIChatsBody> {
+class _AISessionsBodyState extends ConsumerState<AISessionsBody> {
   late final SplitViewController _sidebarSplitViewController;
 
   @override
@@ -173,21 +173,21 @@ class _AIChatsBodyState extends ConsumerState<AIChatsBody> {
 
   @override
   Widget build(BuildContext context) {
-    final detail = ref.watch(aIChatSessionDetailProvider);
+    final detail = ref.watch(aISessionDetailProvider);
     if (detail == null) {
       return const SizedBox.shrink();
     }
     if (detail.llmAgents.agents.isEmpty) {
-      return const AIChatGuide();
+      return const AIAgentGuide();
     }
     return SplitView(
       controller: _sidebarSplitViewController,
-      first: AIChatView(
+      first: AISessionView(
         key: ValueKey(detail.session.id.value),
         detail: detail,
       ),
-      second: AIChatSidePanel(
-        key: ValueKey('ai-chat-side-${detail.session.id.value}'),
+      second: AISessionSidePanel(
+        key: ValueKey('ai-side-${detail.session.id.value}'),
         detail: detail,
       ),
     );

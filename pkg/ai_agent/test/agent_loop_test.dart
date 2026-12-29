@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 import 'test_provider.dart';
 
-AgentTool _echoTool({List<Map<String, Object?>>? calls, ToolRisk risk = ToolRisk.readOnly}) {
+AgentTool _echoTool({List<Map<String, Object?>>? calls}) {
   return AgentTool(
     definition: const LlmTool(
       name: 'echo',
@@ -19,7 +19,6 @@ AgentTool _echoTool({List<Map<String, Object?>>? calls, ToolRisk risk = ToolRisk
         'required': ['text'],
       },
     ),
-    risk: risk,
     execute: (argumentsJson) async {
       final args = {for (final entry in (jsonDecode(argumentsJson) as Map).entries) '${entry.key}': entry.value};
       calls?.add(args);
@@ -72,59 +71,6 @@ void main() {
     final toolMessage = convo.llmMessages.lastWhere((m) => m.role == LlmRole.tool);
     expect(toolMessage.toolCallId, 'call-1');
     expect(toolMessage.content, contains('"echo":"hello"'));
-  });
-
-  test('declined approval writes cancelled tool result and skips execution', () async {
-    final recorded = <Map<String, Object?>>[];
-    final provider = ScriptedProvider([
-      [
-        LlmToolCalls([
-          _call('echo', {'text': 'danger'}),
-        ]),
-        const LlmFinished(finishReason: 'tool_calls'),
-      ],
-    ]);
-    final convo = Conversation();
-    final loop = AgentLoop(
-      provider: provider,
-      tools: [_echoTool(calls: recorded, risk: ToolRisk.destructive)],
-      conversation: convo,
-      systemPrompt: '',
-      askApproval: (pending) async {
-        expect(pending.items.single.call.name, 'echo');
-        return false;
-      },
-    );
-    final turn = await loop.run('do it');
-    expect(turn.cancelled, isTrue);
-    expect(recorded, isEmpty);
-    expect(convo.llmMessages.last.content, contains('cancelled'));
-  });
-
-  test('approved tool runs', () async {
-    final recorded = <Map<String, Object?>>[];
-    final provider = ScriptedProvider([
-      [
-        LlmToolCalls([
-          _call('echo', {'text': 'ok'}),
-        ]),
-        const LlmFinished(finishReason: 'tool_calls'),
-      ],
-      [
-        const LlmTextDelta('finished'),
-        const LlmFinished(),
-      ],
-    ]);
-    final loop = AgentLoop(
-      provider: provider,
-      tools: [_echoTool(calls: recorded, risk: ToolRisk.write)],
-      conversation: Conversation(),
-      systemPrompt: '',
-      askApproval: (_) async => true,
-    );
-    final turn = await loop.run('do it');
-    expect(turn.isOk, isTrue);
-    expect(recorded.single['text'], 'ok');
   });
 
   test('business can register a custom ask-like tool', () async {
@@ -202,14 +148,13 @@ void main() {
           usage: LlmUsage(promptTokens: 120, completionTokens: 2, totalTokens: 122),
         ),
       ],
-    ]);
+    ], contextWindowTokens: 100);
     var asked = 0;
     final loop = AgentLoop(
       provider: provider,
       tools: [_echoTool()],
       conversation: Conversation(),
       systemPrompt: '',
-      contextWindowTokens: 100,
       askCompact: () async {
         asked++;
         return false;
@@ -225,14 +170,13 @@ void main() {
       [
         const LlmTextDelta('should not be called'),
       ],
-    ]);
+    ], contextWindowTokens: 100);
     var asked = 0;
     final loop = AgentLoop(
       provider: provider,
       tools: const [],
       conversation: Conversation(),
       systemPrompt: '',
-      contextWindowTokens: 100,
       initialPromptTokens: 120,
       askCompact: () async {
         asked++;
@@ -259,7 +203,7 @@ void main() {
         const LlmTextDelta('retried'),
         const LlmFinished(),
       ],
-    ]);
+    ], contextWindowTokens: 100);
     final convo = Conversation();
     convo.addUser('older $long');
     convo.addAssistantLlm(const LlmMessage.assistant('older answer'));
@@ -269,7 +213,6 @@ void main() {
       tools: const [],
       conversation: convo,
       systemPrompt: '',
-      contextWindowTokens: 100,
       askCompact: () async {
         asked++;
         return true;
@@ -282,22 +225,18 @@ void main() {
     expect(convo.llmMessages.first.content, startsWith('Prior conversation summary:'));
   });
 
-  test('cancel while waiting for approval completes without hanging', () async {
+  test('cancel while waiting for compaction confirmation completes without hanging', () async {
     final pendingCompleter = Completer<bool>();
     final provider = ScriptedProvider([
-      [
-        LlmToolCalls([
-          _call('echo', {'text': 'x'}),
-        ]),
-        const LlmFinished(finishReason: 'tool_calls'),
-      ],
-    ]);
+      [const LlmTextDelta('never')],
+    ], contextWindowTokens: 100);
     final loop = AgentLoop(
       provider: provider,
-      tools: [_echoTool(risk: ToolRisk.destructive)],
+      tools: const [],
       conversation: Conversation(),
       systemPrompt: '',
-      askApproval: (_) => pendingCompleter.future,
+      initialPromptTokens: 120,
+      askCompact: () => pendingCompleter.future,
     );
     final future = loop.run('go');
     await Future<void>.delayed(Duration.zero);

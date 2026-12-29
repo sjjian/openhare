@@ -572,25 +572,25 @@
   "@tip_dangerous_sql_footer_hint": {
     "description": "Footer hint in dangerous SQL dialog: configurable skip"
   },
-  "ai_chat_input_tip": "Please enter your question...",
-  "ai_chat_mention_db_resources": "Database resources",
-  "@ai_chat_input_tip": {
+  "ai_input_tip": "Please enter your question...",
+  "ai_mention_db_resources": "Database resources",
+  "@ai_input_tip": {
     "description": "AI chat input tip"
   },
-  "ai_chat_table_tip": "Please select a schema in the top left corner first",
-  "@ai_chat_table_tip": {
+  "ai_table_tip": "Please select a schema in the top left corner first",
+  "@ai_table_tip": {
     "description": "AI chat table tip"
   },
-  "ai_chat_guide_tip": "No model added, cannot use AI chat",
-  "@ai_chat_guide_tip": {
+  "ai_guide_tip": "No model added, cannot use AI chat",
+  "@ai_guide_tip": {
     "description": "AI chat guide tip"
   },
-  "ai_chat_guide_tip_add_model": "Add now",
-  "@ai_chat_guide_tip_add_model": {
+  "ai_guide_tip_add_model": "Add now",
+  "@ai_guide_tip_add_model": {
     "description": "AI chat guide tip add model"
   },
-  "ai_chat_table_tip_more_than_10": "Too many tables (more than 10) may affect performance and use too many tokens",
-  "@ai_chat_table_tip_more_than_10": {
+  "ai_table_tip_more_than_10": "Too many tables (more than 10) may affect performance and use too many tokens",
+  "@ai_table_tip_more_than_10": {
     "description": "AI chat table tip more than 10"
   },
   "button_tooltip_send_message": "Send message",
@@ -1005,8 +1005,8 @@
   "@error_directory_no_permission_macos": {
     "description": "Error message when directory has no permission on macOS"
   },
-  "ai_chat_result_rows_returned": "Rows returned: {count}",
-  "@ai_chat_result_rows_returned": {
+  "ai_result_rows_returned": "Rows returned: {count}",
+  "@ai_result_rows_returned": {
     "description": "AI chat result rows returned",
     "placeholders": {
       "count": {
@@ -1015,8 +1015,8 @@
       }
     }
   },
-  "ai_chat_result_rows_affected": "Rows affected: {count}",
-  "@ai_chat_result_rows_affected": {
+  "ai_result_rows_affected": "Rows affected: {count}",
+  "@ai_result_rows_affected": {
     "description": "AI chat result rows affected",
     "placeholders": {
       "count": {
@@ -1025,8 +1025,8 @@
       }
     }
   },
-  "ai_chat_execution_time": "Execution time: {time}",
-  "@ai_chat_execution_time": {
+  "ai_execution_time": "Execution time: {time}",
+  "@ai_execution_time": {
     "description": "AI chat execution time",
     "placeholders": {
       "time": {
@@ -1034,60 +1034,60 @@
       }
     }
   },
-  "ai_chat_tool_execute_query": "Execute Query",
-  "@ai_chat_tool_execute_query": {
+  "ai_tool_execute_query": "Execute Query",
+  "@ai_tool_execute_query": {
     "description": "AI chat tool execute query name"
   },
-  "ai_chat_execution_success": "Execution successful",
-  "@ai_chat_execution_success": {
+  "ai_execution_success": "Execution successful",
+  "@ai_execution_success": {
     "description": "AI chat execution success status"
   },
-  "ai_chat_execution_failed": "Execution failed",
-  "@ai_chat_execution_failed": {
+  "ai_execution_failed": "Execution failed",
+  "@ai_execution_failed": {
     "description": "AI chat execution failed status"
   },
-  "ai_chat_execution_cancelled": "Cancelled",
-  "@ai_chat_execution_cancelled": {
+  "ai_execution_cancelled": "Cancelled",
+  "@ai_execution_cancelled": {
     "description": "AI chat tool execution cancelled by user"
   },
-  "ai_chat_thinking_process": "Thought process",
-  "@ai_chat_thinking_process": {
+  "ai_thinking_process": "Thought process",
+  "@ai_thinking_process": {
     "description": "AI chat thinking process label"
   },
-  "ai_chat_thinking": "Thinking...",
-  "@ai_chat_thinking": {
+  "ai_thinking": "Thinking...",
+  "@ai_thinking": {
     "description": "AI chat thinking message"
   },
-  "ai_chat_waiting_api": "Waiting for response…",
-  "@ai_chat_waiting_api": {
+  "ai_waiting_api": "Waiting for response…",
+  "@ai_waiting_api": {
     "description": "AI chat placeholder before first stream chunk"
   },
-  "ai_chat_budget_tooltip_loop": "Loop: {used}/{limit}",
-  "@ai_chat_budget_tooltip_loop": {
+  "ai_budget_tooltip_loop": "Loop: {used}/{limit}",
+  "@ai_budget_tooltip_loop": {
     "description": "AI chat budget tooltip - loop",
     "placeholders": {
       "used": { "type": "String" },
       "limit": { "type": "String" }
     }
   },
-  "ai_chat_budget_tooltip_context": "Context: {used}/{limit} tokens",
-  "@ai_chat_budget_tooltip_context": {
+  "ai_budget_tooltip_context": "Context: {used}/{limit} tokens",
+  "@ai_budget_tooltip_context": {
     "description": "AI chat budget tooltip - context",
     "placeholders": {
       "used": { "type": "String" },
       "limit": { "type": "String" }
     }
   },
-  "ai_chat_budget_context_hard_stopped": "Context limit reached; cannot continue",
-  "@ai_chat_budget_context_hard_stopped": {
+  "ai_budget_context_hard_stopped": "Context limit reached; cannot continue",
+  "@ai_budget_context_hard_stopped": {
     "description": "AI chat context limit reached message"
   },
-  "ai_chat_tool_confirm_run": "Run",
-  "@ai_chat_tool_confirm_run": {
+  "ai_tool_confirm_run": "Run",
+  "@ai_tool_confirm_run": {
     "description": "AI tool SQL confirm button"
   },
-  "ai_chat_tool_confirm_decline": "Cancel",
-  "@ai_chat_tool_confirm_decline": {
+  "ai_tool_confirm_decline": "Cancel",
+  "@ai_tool_confirm_decline": {
     "description": "AI tool SQL confirm decline button"
   },
   "paginated_total_filtered": "Count {filteredCount}/{count}",
@@ -1156,86 +1156,85 @@
   "@about_more_info": {
     "description": "More info section title"
   },
-  "ai_chat_tool_ask": "Ask",
-  "ai_chat_ask_title": "Agent question",
-  "ai_chat_ask_other": "Other answer",
-  "ai_chat_ask_skip": "Skip",
-  "ai_chat_ask_continue": "Continue",
-  "ai_chat_compact_title": "Context nearly full",
-  "ai_chat_compact_body": "Compact earlier messages into a summary and continue?",
-  "ai_chat_compact_continue": "Compact and continue",
-  "ai_chat_compact_cancel": "Cancel",
-  "ai_chat_attach_image": "Attach image",
-  "ai_chat_remove_image": "Remove image",
-  "ai_chat_vision_required": "The selected model does not support images.",
-  "ai_chat_dismiss": "Dismiss",
-  "ai_chats": "AI Chats",
-  "ai_chat_new_conversation": "New chat",
-  "ai_chat_rename": "Rename",
-  "ai_chat_rename_title": "Rename chat",
-  "ai_chat_name": "Name",
-  "ai_chat_delete_title": "Close AI chat",
-  "ai_chat_delete_desc": "Closing this AI chat will close all its managed database sessions.",
-  "ai_chat_db_sessions": "Database sessions",
-  "ai_chat_add_db_session": "Add database session",
-  "ai_chat_instance": "Instance",
-  "ai_chat_schema": "Schema (optional)",
-  "ai_chat_default_schema": "Default schema",
-  "ai_chat_reconnect": "Reconnect",
-  "ai_chat_remove": "Remove",
-  "ai_chat_no_sessions": "No database sessions yet. Add one or mention an instance with @.",
-  "ai_chat_state_connected": "Connected",
-  "ai_chat_state_disconnected": "Disconnected",
-  "ai_chat_state_connecting": "Connecting...",
-  "ai_chat_state_executing": "Executing...",
-  "ai_chat_state_unhealthy": "Unhealthy",
-  "ai_chat_state_failed": "Failed",
-  "ai_chat_confirm_settings": "Confirmation settings",
-  "ai_chat_schema_load_failed": "Could not load schemas; using default schema.",
-  "ai_chat_no_instances": "No database instances available.",
-  "ai_chat_error_no_model": "No AI model configured.",
-  "ai_chat_error_vision_unsupported": "The selected model does not support image input.",
-  "ai_chat_error_empty_message": "The message was empty.",
-  "ai_chat_error_max_turns": "Reached the maximum tool-call turns for one message.",
-  "ai_chat_error_runtime": "The AI request failed.",
-  "ai_chat_error_sql_empty": "SQL statement is empty.",
-  "ai_chat_error_session_not_found": "Database session not found.",
-  "ai_chat_error_session_not_connected": "Database session is not connected.",
-  "ai_chat_error_empty_result": "The query returned an empty result.",
-  "ai_chat_error_instance_not_found": "Database instance not found.",
-  "ai_chat_error_instance_required": "Database instance is required.",
-  "ai_chat_error_schema_not_found": "Schema not found.",
-  "ai_chat_error_table_not_found": "Table not found.",
-  "ai_chat_error_unknown_session": "Unknown managed database session.",
-  "ai_chat_error_invalid_arguments": "Invalid tool arguments.",
-  "ai_chat_error_tool_failed": "Tool execution failed.",
-  "ai_chat_tool_run_script": "Run Script",
-  "ai_chat_runtime_queries": "Query history",
-  "ai_chat_permissions": "Permissions",
-  "ai_chat_permission_button": "Permissions",
-  "ai_chat_permission_hint": "Control how AI calls database tools.",
-  "ai_chat_permission_reset": "Reset to defaults",
-  "ai_chat_capability_query": "Query",
-  "ai_chat_capability_read": "Read",
-  "ai_chat_capability_write": "Write",
-  "ai_chat_capability_update": "Update",
-  "ai_chat_capability_delete": "Delete",
-  "ai_chat_permission_allow": "Allow",
-  "ai_chat_permission_ask": "Ask",
-  "ai_chat_permission_deny": "Deny",
-  "ai_chat_sql_result": "SQL result",
-  "ai_chat_query_empty": "No queries in this database session yet.",
-  "ai_chat_expand_result": "Expand result",
-  "ai_chat_latest_query": "Latest",
+  "ai_tool_ask": "Ask",
+  "ai_ask_title": "Agent question",
+  "ai_ask_other": "Other answer",
+  "ai_ask_skip": "Skip",
+  "ai_ask_continue": "Continue",
+  "ai_compact_title": "Context nearly full",
+  "ai_compact_body": "Compact earlier messages into a summary and continue?",
+  "ai_compact_continue": "Compact and continue",
+  "ai_compact_cancel": "Cancel",
+  "ai_attach_image": "Attach image",
+  "ai_remove_image": "Remove image",
+  "ai_vision_required": "The selected model does not support images.",
+  "ai_dismiss": "Dismiss",
+  "ai_sessions": "AI Chats",
+  "ai_new_conversation": "New chat",
+  "ai_rename": "Rename",
+  "ai_rename_title": "Rename chat",
+  "ai_name": "Name",
+  "ai_delete_title": "Close AI chat",
+  "ai_delete_desc": "Closing this AI chat will close all its managed database sessions.",
+  "ai_db_sessions": "Database sessions",
+  "ai_add_db_session": "Add database session",
+  "ai_instance": "Instance",
+  "ai_schema": "Schema (optional)",
+  "ai_default_schema": "Default schema",
+  "ai_reconnect": "Reconnect",
+  "ai_remove": "Remove",
+  "ai_no_sessions": "No database sessions yet. Add one or mention an instance with @.",
+  "ai_state_connected": "Connected",
+  "ai_state_disconnected": "Disconnected",
+  "ai_state_connecting": "Connecting...",
+  "ai_state_executing": "Executing...",
+  "ai_state_unhealthy": "Unhealthy",
+  "ai_state_failed": "Failed",
+  "ai_confirm_settings": "Confirmation settings",
+  "ai_schema_load_failed": "Could not load schemas; using default schema.",
+  "ai_no_instances": "No database instances available.",
+  "ai_error_no_model": "No AI model configured.",
+  "ai_error_vision_unsupported": "The selected model does not support image input.",
+  "ai_error_empty_message": "The message was empty.",
+  "ai_error_runtime": "The AI request failed.",
+  "ai_error_sql_empty": "SQL statement is empty.",
+  "ai_error_session_not_found": "Database session not found.",
+  "ai_error_session_not_connected": "Database session is not connected.",
+  "ai_error_empty_result": "The query returned an empty result.",
+  "ai_error_instance_not_found": "Database instance not found.",
+  "ai_error_instance_required": "Database instance is required.",
+  "ai_error_schema_not_found": "Schema not found.",
+  "ai_error_table_not_found": "Table not found.",
+  "ai_error_unknown_session": "Unknown managed database session.",
+  "ai_error_invalid_arguments": "Invalid tool arguments.",
+  "ai_error_tool_failed": "Tool execution failed.",
+  "ai_tool_run_script": "Run Script",
+  "ai_runtime_queries": "Query history",
+  "ai_permissions": "Permissions",
+  "ai_permission_button": "Permissions",
+  "ai_permission_hint": "Control how AI calls database tools.",
+  "ai_permission_reset": "Reset to defaults",
+  "ai_capability_query": "Query",
+  "ai_capability_read": "Read",
+  "ai_capability_write": "Write",
+  "ai_capability_update": "Update",
+  "ai_capability_delete": "Delete",
+  "ai_permission_allow": "Allow",
+  "ai_permission_ask": "Ask",
+  "ai_permission_deny": "Deny",
+  "ai_sql_result": "SQL result",
+  "ai_query_empty": "No queries in this database session yet.",
+  "ai_expand_result": "Expand result",
+  "ai_latest_query": "Latest",
   "mcp_capabilities": "Allowed capabilities",
-  "ai_chat_approval_run_sql": "Run SQL statement",
-  "ai_chat_approval_run_dangerous_sql": "Run destructive SQL",
-  "ai_chat_approval_open_session": "Open database session",
-  "ai_chat_approval_close_session": "Close database session",
-  "ai_chat_approval_set_schema": "Change current schema",
-  "ai_chat_approval_create_instance": "Create database instance",
-  "ai_chat_approval_update_instance": "Update database instance",
-  "ai_chat_approval_delete_instance": "Delete database instance",
+  "ai_approval_run_sql": "Run SQL statement",
+  "ai_approval_run_dangerous_sql": "Run destructive SQL",
+  "ai_approval_open_session": "Open database session",
+  "ai_approval_close_session": "Close database session",
+  "ai_approval_set_schema": "Change current schema",
+  "ai_approval_create_instance": "Create database instance",
+  "ai_approval_update_instance": "Update database instance",
+  "ai_approval_delete_instance": "Delete database instance",
   "settings_tab_mcp": "MCP",
   "mcp_title": "Local MCP Server",
   "mcp_description": "Expose run_script and database tools over a local loopback MCP endpoint. MCP runs in static permission mode.",
@@ -1249,5 +1248,5 @@
   "mcp_reset_token": "Reset token",
   "mcp_copy_token": "Copy token",
   "mcp_status": "Status",
-  "ai_chat_tool_show_widget": "Widget"
+  "ai_tool_show_widget": "Widget"
 }

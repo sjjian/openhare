@@ -1,5 +1,5 @@
-import 'package:client/models/ai_chat.dart';
-import 'package:client/services/ai/sessions.dart';
+import 'package:client/models/ai_session.dart';
+import 'package:client/services/ai/agent.dart';
 import 'package:client/services/ai/widget.dart';
 import 'package:client/widgets/const.dart';
 import 'package:dynamic_widget/dynamic_widget.dart';
@@ -8,12 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Renders one AI generated meta-UI widget directly inside the chat message
 /// flow. Interactive buttons send an action back to the model.
-class AIChatWidgetCard extends ConsumerWidget {
-  final AIChatSessionId sessionId;
+class AIWidgetCard extends ConsumerWidget {
+  final AISessionId sessionId;
   final Map<String, Object?> meta;
   final bool busy;
 
-  const AIChatWidgetCard({
+  const AIWidgetCard({
     super.key,
     required this.sessionId,
     required this.meta,
@@ -32,7 +32,7 @@ class AIChatWidgetCard extends ConsumerWidget {
         onAction: (action) {
           if (busy || widgetId.isEmpty) return;
           ref
-              .read(aIChatSessionServiceProvider.notifier)
+              .read(aIAgentServiceProvider.notifier)
               .sendWidgetAction(
                 sessionId,
                 widgetId,
