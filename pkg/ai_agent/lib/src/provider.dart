@@ -271,10 +271,21 @@ class LlmCompletion {
 
 /// Talks to a language model.
 abstract class LlmProvider {
+  int _totalTokens = 0;
+
   String get name;
 
   /// Context window configured for this LLM endpoint/model.
   int get contextWindowTokens => LlmUsage.contextWindowTokens;
+
+  /// Cumulative tokens reported by completed requests for this provider.
+  int get totalTokens => _totalTokens;
+
+  /// Records usage returned by the remote endpoint for one request.
+  void recordUsage(LlmUsage usage) {
+    final total = usage.totalTokens > 0 ? usage.totalTokens : usage.promptTokens + usage.completionTokens;
+    if (total > 0) _totalTokens += total;
+  }
 
   /// Completes [request], yielding text deltas and then either tool calls or
   /// a finished event. A provider that cannot stream still yields one text

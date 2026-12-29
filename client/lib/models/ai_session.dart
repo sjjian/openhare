@@ -36,12 +36,6 @@ abstract class AISessionRepo {
     DateTime updatedAt,
   );
 
-  void updateProgress(
-    AISessionId sessionId,
-    AISessionProgressModel progress,
-    DateTime updatedAt,
-  );
-
   void updateUpdatedAt(AISessionId sessionId, DateTime updatedAt);
 }
 
@@ -113,19 +107,6 @@ abstract class AISessionId with _$AISessionId {
   }) = _AISessionId;
 
   factory AISessionId.fromJson(Map<String, dynamic> json) => _$AISessionIdFromJson(json);
-}
-
-@freezed
-abstract class AISessionProgressModel with _$AISessionProgressModel {
-  const AISessionProgressModel._();
-
-  const factory AISessionProgressModel({
-    /// 最近一次请求实际占用的上下文 prompt tokens
-    @Default(0) int contextTokens,
-
-    /// 本对话累计 usage tokens
-    @Default(0) int totalTokens,
-  }) = _AISessionProgressModel;
 }
 
 /// In-memory database session owned by one AI session.
@@ -207,7 +188,6 @@ abstract class AISessionModel with _$AISessionModel {
     required AISessionId id,
     @Default('') String title,
     @Default(AIPermissionPolicyModel()) AIPermissionPolicyModel permissions,
-    @Default(AISessionProgressModel()) AISessionProgressModel progress,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _AISessionModel;

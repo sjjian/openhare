@@ -35,6 +35,7 @@ class _PendingApproval {
 @Riverpod(keepAlive: true)
 class AIAgentService extends _$AIAgentService {
   final Map<AISessionId, AIAgentErrorModel> _errors = {};
+  final Map<AISessionId, int> _contextTokens = {};
   final Set<AISessionId> _agentSessions = {};
   final AISandboxRuntime _sandbox = AISandboxRuntime();
   final Map<AISessionId, Completer<AskToolOutputModel>> _questionCompleters = {};
@@ -63,14 +64,15 @@ class AIAgentService extends _$AIAgentService {
     state++;
   }
 
-  /// Full agent read model for one session, overlaying the service-cached
-  /// error on the repository runtime/transcript state.
+  /// Full agent read model for one session, overlaying service-cached error
+  /// and context usage on the repository runtime/transcript state.
   AIAgentModel getAgent(AISessionId sessionId) {
     final runtime = _agentRepo.getAgent(sessionId);
     return AIAgentModel(
       sessionId: runtime.sessionId,
       messages: runtime.messages,
       busy: runtime.busy,
+      contextTokens: _contextTokens[sessionId] ?? 0,
       error: _errors[sessionId],
       hasPendingQuestion: _pendingQuestions.containsKey(sessionId),
       approval: _currentApproval(sessionId),
@@ -91,13 +93,9 @@ class AIAgentService extends _$AIAgentService {
   }
 
   void _onUsage(AISessionId sessionId, LlmUsage usage) {
-    final session = _sessions.getSession(sessionId);
-    if (session == null) return;
-    final progress = session.progress.copyWith(
-      contextTokens: usage.promptTokens,
-      totalTokens: session.progress.totalTokens + usage.totalTokens,
-    );
-    _sessions.updateSessionProgress(sessionId, progress);
+    if (_sessions.getSession(sessionId) == null) return;
+    _contextTokens[sessionId] = usage.promptTokens;
+    _notifyInteraction();
   }
 
   AIPermissionApprovalRequestModel? _currentApproval(AISessionId sessionId) {
@@ -231,7 +229,7 @@ class AIAgentService extends _$AIAgentService {
         onCompact: _notifyInteraction,
         askCompact: () => _askCompact(session.id),
       ),
-      initialPromptTokens: session.progress.contextTokens > 0 ? session.progress.contextTokens : null,
+      initialPromptTokens: _contextTokens[session.id],
     );
     _agentSessions.add(session.id);
   }
@@ -431,6 +429,7 @@ class AIAgentService extends _$AIAgentService {
     await _sandbox.disposeSession(sessionId);
     await _dbSessions.disposeSession(sessionId);
     _errors.remove(sessionId);
+    _contextTokens.remove(sessionId);
     _agentSessions.remove(sessionId);
     _notifyInteraction();
   }

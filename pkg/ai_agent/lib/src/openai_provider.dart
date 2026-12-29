@@ -179,6 +179,7 @@ class OpenAiCompatibleProvider extends LlmProvider {
       if (calls.isNotEmpty) yield LlmToolCalls(calls);
       if (sawToolDelta && calls.isEmpty) finish = 'tool_calls';
     }
+    if (usage != null) recordUsage(usage);
     yield LlmFinished(finishReason: finish, usage: usage);
   }
 
@@ -235,7 +236,9 @@ class OpenAiCompatibleProvider extends LlmProvider {
       if (calls.isNotEmpty) yield LlmToolCalls(calls);
     }
 
-    yield LlmFinished(finishReason: choice['finish_reason'] as String? ?? 'stop', usage: _usageOf(decoded));
+    final usage = _usageOf(decoded);
+    if (usage != null) recordUsage(usage);
+    yield LlmFinished(finishReason: choice['finish_reason'] as String? ?? 'stop', usage: usage);
   }
 
   static void _applyToolCallDelta(Map<String, Object?> item, List<_StreamingToolCall> pending) {

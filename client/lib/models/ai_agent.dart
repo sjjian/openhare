@@ -94,7 +94,8 @@ abstract class AIAgentErrorModel with _$AIAgentErrorModel {
 ///
 /// Combines [AIAgentRuntimeModel] from the repository with service-owned
 /// interaction state ([approval], [compactPrompt], [hasPendingQuestion],
-/// [error]). Nothing here is persisted.
+/// [error]) and the latest provider-reported context usage. Nothing here is
+/// persisted.
 @freezed
 abstract class AIAgentModel with _$AIAgentModel {
   const AIAgentModel._();
@@ -103,6 +104,7 @@ abstract class AIAgentModel with _$AIAgentModel {
     required AISessionId sessionId,
     @Default([]) List<AgentMessage> messages,
     @Default(false) bool busy,
+    @Default(0) int contextTokens,
     AIPermissionApprovalRequestModel? approval,
     @Default(false) bool compactPrompt,
     @Default(false) bool hasPendingQuestion,

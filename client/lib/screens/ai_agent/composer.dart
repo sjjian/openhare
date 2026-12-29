@@ -130,7 +130,7 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
   @override
   Widget build(BuildContext context) {
     final services = ref.read(aIAgentServiceProvider.notifier);
-    final progress = widget.session.progress;
+    final contextTokens = widget.agent.contextTokens;
     final interaction = widget.agent;
     final sessionId = widget.sessionId;
     final pendingImages = widget.pendingImages;
@@ -247,7 +247,7 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
                     ),
                     const Spacer(),
                     AIAgentBudgetIndicator(
-                      progress: progress,
+                      contextTokens: contextTokens,
                       contextWindowTokens:
                           llmAgents.lastUsedLLMAgent?.setting.contextWindow ?? LlmUsage.contextWindowTokens,
                     ),

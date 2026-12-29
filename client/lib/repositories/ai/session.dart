@@ -1,9 +1,6 @@
-import 'dart:convert';
-
 import 'package:client/models/ai_permission.dart';
 import 'package:client/models/ai_session.dart';
 import 'package:client/repositories/repo.dart';
-import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 // ignore: unnecessary_import
 import 'package:objectbox/objectbox.dart'; // 必须引入, 不然objectbox不能正常使用
@@ -14,29 +11,31 @@ part 'session.g.dart';
 class AISessionRepoImpl implements AISessionRepo {
   final ObjectBox ob;
   final Box<AISessionStorage> _sessionBox;
+  final Box<AISessionOrderStorage> _orderBox;
 
-  AISessionRepoImpl(this.ob) : _sessionBox = ob.store.box();
+  AISessionRepoImpl(this.ob)
+    : _sessionBox = ob.store.box<AISessionStorage>(),
+      _orderBox = ob.store.box<AISessionOrderStorage>();
 
   AISessionModel _toModel(AISessionStorage storage) {
     return AISessionModel(
       id: AISessionId(value: storage.id),
       title: storage.title,
-      permissions: _decodePermissions(storage.permissions),
-      progress: AISessionProgressModel(
-        contextTokens: storage.contextTokens,
-        totalTokens: storage.totalTokens,
-      ),
+      permissions: decodeAIPermissionPolicyStorage(storage.permissions),
       createdAt: storage.createdAt,
       updatedAt: storage.updatedAt,
     );
   }
 
-  int _nextSortOrder() {
-    var maxOrder = -1;
-    for (final storage in _sessionBox.getAll()) {
-      if (storage.sortOrder > maxOrder) maxOrder = storage.sortOrder;
-    }
-    return maxOrder + 1;
+  List<int> _readOrderIds() {
+    final row = _orderBox.get(1);
+    return row?.sessionIds.toList() ?? <int>[];
+  }
+
+  void _writeOrderIds(List<int> ids) {
+    final row = _orderBox.get(1) ?? AISessionOrderStorage();
+    row.sessionIds = ids;
+    _orderBox.put(row);
   }
 
   @override
@@ -44,12 +43,18 @@ class AISessionRepoImpl implements AISessionRepo {
     final now = DateTime.now();
     final storage = AISessionStorage(
       title: title,
-      sortOrder: _nextSortOrder(),
-      permissions: jsonEncode(const AIPermissionPolicyModel().toJson()),
+      permissions: encodeAIPermissionPolicyStorage(const AIPermissionPolicyModel()),
       createdAt: now,
       updatedAt: now,
     );
-    final id = _sessionBox.put(storage);
+    final id = ob.store.runInTransaction(TxMode.write, () {
+      final newId = _sessionBox.put(storage);
+      final ids = _readOrderIds();
+      ids.remove(newId);
+      ids.add(newId);
+      _writeOrderIds(ids);
+      return newId;
+    });
     return _toModel(_sessionBox.get(id)!);
   }
 
@@ -61,22 +66,39 @@ class AISessionRepoImpl implements AISessionRepo {
 
   @override
   List<AISessionModel> getSessions() {
-    final storages = _sessionBox.getAll()
-      ..sort((a, b) {
-        final byOrder = a.sortOrder.compareTo(b.sortOrder);
-        return byOrder != 0 ? byOrder : b.updatedAt.compareTo(a.updatedAt);
-      });
-    return [for (final storage in storages) _toModel(storage)];
+    final storages = _sessionBox.getAll();
+    final byId = {for (final storage in storages) storage.id: storage};
+    final ordered = <AISessionStorage>[];
+    final seen = <int>{};
+    for (final id in _readOrderIds()) {
+      final storage = byId[id];
+      if (storage != null && seen.add(id)) ordered.add(storage);
+    }
+    final missing =
+        [
+          for (final storage in storages)
+            if (!seen.contains(storage.id)) storage,
+        ]..sort((a, b) {
+          final byCreated = a.createdAt.compareTo(b.createdAt);
+          return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
+        });
+    ordered.addAll(missing);
+    return [for (final storage in ordered) _toModel(storage)];
   }
 
   @override
   void reorderSessions(List<AISessionId> orderedIds) {
-    for (var i = 0; i < orderedIds.length; i++) {
-      final storage = _sessionBox.get(orderedIds[i].value);
-      if (storage == null || storage.sortOrder == i) continue;
-      storage.sortOrder = i;
-      _sessionBox.put(storage);
+    final existingIds = [for (final storage in _sessionBox.getAll()) storage.id];
+    final ids = <int>[];
+    for (final id in orderedIds) {
+      if (existingIds.contains(id.value) && !ids.contains(id.value)) {
+        ids.add(id.value);
+      }
     }
+    for (final id in existingIds) {
+      if (!ids.contains(id)) ids.add(id);
+    }
+    _writeOrderIds(ids);
   }
 
   @override
@@ -94,20 +116,7 @@ class AISessionRepoImpl implements AISessionRepo {
     DateTime updatedAt,
   ) {
     _updateStorage(sessionId, (storage) {
-      storage.permissions = jsonEncode(permissions.toJson());
-      storage.updatedAt = updatedAt;
-    });
-  }
-
-  @override
-  void updateProgress(
-    AISessionId sessionId,
-    AISessionProgressModel progress,
-    DateTime updatedAt,
-  ) {
-    _updateStorage(sessionId, (storage) {
-      storage.contextTokens = progress.contextTokens;
-      storage.totalTokens = progress.totalTokens;
+      storage.permissions = encodeAIPermissionPolicyStorage(permissions);
       storage.updatedAt = updatedAt;
     });
   }
@@ -128,21 +137,12 @@ class AISessionRepoImpl implements AISessionRepo {
 
   @override
   Future<void> deleteSession(AISessionId sessionId) async {
-    _sessionBox.remove(sessionId.value);
+    ob.store.runInTransaction(TxMode.write, () {
+      _sessionBox.remove(sessionId.value);
+      final ids = _readOrderIds();
+      if (ids.remove(sessionId.value)) _writeOrderIds(ids);
+    });
   }
-}
-
-AIPermissionPolicyModel _decodePermissions(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return const AIPermissionPolicyModel();
-  try {
-    final decoded = jsonDecode(raw);
-    if (decoded is Map) {
-      return AIPermissionPolicyModel.fromJson(Map<String, dynamic>.from(decoded));
-    }
-  } catch (error) {
-    debugPrint('Failed to decode AI session permissions: $error');
-  }
-  return const AIPermissionPolicyModel();
 }
 
 /// Persisted metadata of one AI session.
@@ -155,11 +155,7 @@ class AISessionStorage {
   int id;
 
   String title;
-  int contextTokens;
-  int totalTokens;
 
-  /// Persists the AI sessions page list order; not part of [AISessionModel].
-  int sortOrder;
   String? permissions;
 
   @Property(type: PropertyType.dateNano)
@@ -171,14 +167,29 @@ class AISessionStorage {
   AISessionStorage({
     this.id = 0,
     this.title = '',
-    this.contextTokens = 0,
-    this.totalTokens = 0,
-    this.sortOrder = 0,
     this.permissions,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : createdAt = createdAt ?? DateTime.now(),
        updatedAt = updatedAt ?? DateTime.now();
+}
+
+/// Persisted order of AI sessions in the session page tab list.
+///
+/// A single row (id = 1) keeps the ordered session ids so reordering only
+/// writes one row instead of updating every session.
+@Entity()
+class AISessionOrderStorage {
+  @Id(assignable: true)
+  int id;
+
+  @Property(type: PropertyType.intVector)
+  List<int> sessionIds;
+
+  AISessionOrderStorage({
+    this.id = 1,
+    List<int>? sessionIds,
+  }) : sessionIds = sessionIds ?? <int>[];
 }
 
 @Riverpod(keepAlive: true)

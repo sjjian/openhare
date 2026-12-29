@@ -1,5 +1,7 @@
 // ignore_for_file: invalid_annotation_target
 
+import 'dart:convert';
+
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'ai_permission.freezed.dart';
@@ -73,6 +75,101 @@ abstract class AIPermissionPolicyModel with _$AIPermissionPolicyModel {
   }) = _AIPermissionPolicyModel;
 
   factory AIPermissionPolicyModel.fromJson(Map<String, dynamic> json) => _$AIPermissionPolicyModelFromJson(json);
+}
+
+const int _aiPermissionStorageVersion = 1;
+
+String _aiPermissionActionToStorage(AIPermissionAction action) {
+  return switch (action) {
+    AIPermissionAction.query => 'query',
+    AIPermissionAction.read => 'read',
+    AIPermissionAction.write => 'write',
+    AIPermissionAction.update => 'update',
+    AIPermissionAction.delete => 'delete',
+  };
+}
+
+AIPermissionAction? _aiPermissionActionFromStorage(String raw) {
+  return switch (raw) {
+    'query' => AIPermissionAction.query,
+    'read' => AIPermissionAction.read,
+    'write' => AIPermissionAction.write,
+    'update' => AIPermissionAction.update,
+    'delete' => AIPermissionAction.delete,
+    _ => null,
+  };
+}
+
+String _aiPermissionDecisionToStorage(AIPermissionDecision decision) {
+  return switch (decision) {
+    AIPermissionDecision.allow => 'allow',
+    AIPermissionDecision.ask => 'ask',
+    AIPermissionDecision.deny => 'deny',
+  };
+}
+
+AIPermissionDecision? _aiPermissionDecisionFromStorage(Object? raw) {
+  if (raw is! String) return null;
+  return switch (raw) {
+    'allow' => AIPermissionDecision.allow,
+    'ask' => AIPermissionDecision.ask,
+    'deny' => AIPermissionDecision.deny,
+    _ => null,
+  };
+}
+
+/// Encodes one permission policy into the stable ObjectBox JSON string format.
+String encodeAIPermissionPolicyStorage(AIPermissionPolicyModel policy) {
+  return jsonEncode({
+    'version': _aiPermissionStorageVersion,
+    'rules': [
+      for (final rule in policy.rules)
+        {
+          'permissionTypeId': rule.permissionTypeId,
+          'action': _aiPermissionActionToStorage(rule.action),
+          'target': rule.target,
+          'decision': _aiPermissionDecisionToStorage(rule.decision),
+        },
+    ],
+  });
+}
+
+/// Decodes a stored permission policy tolerance-first.
+///
+/// Empty or malformed JSON falls back to the default policy. Invalid individual
+/// rules are skipped; an unknown decision is treated as deny for safety.
+AIPermissionPolicyModel decodeAIPermissionPolicyStorage(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return const AIPermissionPolicyModel();
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } catch (_) {
+    return const AIPermissionPolicyModel();
+  }
+  if (decoded is! Map) return const AIPermissionPolicyModel();
+  final rawRules = decoded['rules'];
+  if (rawRules is! List) return const AIPermissionPolicyModel();
+  final rules = <AIPermissionRuleModel>[];
+  for (final item in rawRules) {
+    if (item is! Map) continue;
+    final permissionTypeId = item['permissionTypeId'];
+    final actionRaw = item['action'];
+    if (permissionTypeId is! String || actionRaw is! String) continue;
+    final action = _aiPermissionActionFromStorage(actionRaw);
+    if (action == null) continue;
+    final rawTarget = item['target'];
+    if (rawTarget != null && rawTarget is! String) continue;
+    final decision = _aiPermissionDecisionFromStorage(item['decision']) ?? AIPermissionDecision.deny;
+    rules.add(
+      AIPermissionRuleModel(
+        permissionTypeId: permissionTypeId,
+        action: action,
+        target: rawTarget as String?,
+        decision: decision,
+      ),
+    );
+  }
+  return AIPermissionPolicyModel(rules: rules);
 }
 
 /// 内置权限类型定义。

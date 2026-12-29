@@ -1,5 +1,4 @@
 import 'package:client/l10n/app_localizations.dart';
-import 'package:client/models/ai_session.dart';
 import 'package:client/widgets/const.dart';
 import 'package:flutter/material.dart';
 
@@ -9,30 +8,30 @@ String formatAITokens(int v) {
 }
 
 class AIAgentBudgetIndicator extends StatelessWidget {
-  final AISessionProgressModel progress;
+  final int contextTokens;
   final int contextWindowTokens;
 
   const AIAgentBudgetIndicator({
     super.key,
-    required this.progress,
+    required this.contextTokens,
     required this.contextWindowTokens,
   });
 
   double get _contextProgress {
     if (contextWindowTokens <= 0) return 0;
-    final v = progress.contextTokens / contextWindowTokens;
+    final v = contextTokens / contextWindowTokens;
     if (v < 0) return 0;
     if (v > 1) return 1;
     return v;
   }
 
-  bool get _contextNearLimit => contextWindowTokens > 0 && progress.contextTokens >= contextWindowTokens * 0.8;
+  bool get _contextNearLimit => contextWindowTokens > 0 && contextTokens >= contextWindowTokens * 0.8;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final tooltip = l10n.ai_budget_tooltip_context(
-      formatAITokens(progress.contextTokens),
+      formatAITokens(contextTokens),
       formatAITokens(contextWindowTokens),
     );
     final color = _contextNearLimit

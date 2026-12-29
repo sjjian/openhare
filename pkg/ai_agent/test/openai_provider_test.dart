@@ -71,6 +71,40 @@ void main() {
     expect(calls.single.name, 'echo');
     expect(jsonDecode(calls.single.arguments), {'text': 'hi'});
     expect(finished.usage?.totalTokens, 18);
+    expect(provider.totalTokens, 18);
+  });
+
+  test('accumulates total tokens across completions', () async {
+    var call = 0;
+    final client = MockClient((request) async {
+      call++;
+      return http.Response(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'role': 'assistant', 'content': 'ok'},
+              'finish_reason': 'stop',
+            },
+          ],
+          'usage': {
+            'prompt_tokens': call * 10,
+            'completion_tokens': 2,
+            'total_tokens': call * 10 + 2,
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    final provider = OpenAiCompatibleProvider(
+      apiKey: 'key',
+      baseUrl: 'https://example.test/v1',
+      model: 'm',
+      client: client,
+    );
+    await provider.completeOnce(const LlmRequest(messages: [LlmMessage.user('one')]));
+    await provider.completeOnce(const LlmRequest(messages: [LlmMessage.user('two')]));
+    expect(provider.totalTokens, 12 + 22);
   });
 
   test('encodes assistant tool calls and tool results for the next request', () async {

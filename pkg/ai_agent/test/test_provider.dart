@@ -23,6 +23,9 @@ class ScriptedProvider extends LlmProvider {
     }
     final events = turns[_index++];
     for (final event in events) {
+      if (event is LlmFinished && event.usage != null) {
+        recordUsage(event.usage!);
+      }
       yield event;
     }
   }

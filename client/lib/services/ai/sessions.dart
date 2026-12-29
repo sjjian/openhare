@@ -154,20 +154,6 @@ class AISessionsService extends _$AISessionsService {
     publish();
   }
 
-  void updateSessionProgress(AISessionId sessionId, AISessionProgressModel progress) {
-    final session = requireSession(sessionId);
-    final updated = session.copyWith(progress: progress, updatedAt: DateTime.now());
-    _sessions[sessionId] = updated;
-    ref
-        .read(aiSessionRepoProvider)
-        .updateProgress(
-          sessionId,
-          progress,
-          updated.updatedAt,
-        );
-    publish();
-  }
-
   void touchSession(AISessionId sessionId, {bool notifyChanges = true}) {
     final session = getSession(sessionId);
     if (session == null) return;
