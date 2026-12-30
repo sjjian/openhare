@@ -31,6 +31,42 @@ void main() {
     expect(range?.endLine, 2);
   });
 
+  test('query at cursor after statement semicolon at line end', () {
+    const String text =
+        'select * from contacts;\n\nselect * from t1;\nselect * from\n\ncontacts;';
+    expect(
+      sqlQueryTextAtSelection(
+        text: text,
+        selection: const TextSelection.collapsed(offset: 23),
+        dialect: DialectType.mysql,
+      ),
+      'select * from contacts;',
+    );
+    expect(
+      sqlQueryTextAtSelection(
+        text: text,
+        selection: const TextSelection.collapsed(offset: 22),
+        dialect: DialectType.mysql,
+      ),
+      'select * from contacts;',
+    );
+    expect(
+      sqlQueryTextAtSelection(
+        text: text,
+        selection: const TextSelection.collapsed(offset: text.length),
+        dialect: DialectType.mysql,
+      ),
+      'select * from\n\ncontacts;',
+    );
+    final SqlQueryRange? range = sqlQueryRangeAtSelection(
+      text: text,
+      selection: const TextSelection.collapsed(offset: 23),
+      dialect: DialectType.mysql,
+    );
+    expect(range?.startLine, 1);
+    expect(range?.endLine, 1);
+  });
+
   test('prefix before cursor', () {
     expect(
       sqlPrefixBeforeCursor(

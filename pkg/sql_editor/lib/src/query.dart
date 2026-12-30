@@ -23,7 +23,9 @@ Pos sqlCursorPosAtOffset(String text, int offset) {
   int row = 1;
   for (int i = 0; i < target; i++) {
     final int codeUnit = text.codeUnitAt(i);
-    if (codeUnit == 0x0A || (codeUnit == 0x0D && (i + 1 >= text.length || text.codeUnitAt(i + 1) != 0x0A))) {
+    if (codeUnit == 0x0A ||
+        (codeUnit == 0x0D &&
+            (i + 1 >= text.length || text.codeUnitAt(i + 1) != 0x0A))) {
       line++;
       row = 1;
     } else {
@@ -44,9 +46,18 @@ int sqlLineNumberAtOffset(String text, int offset) {
   return line;
 }
 
-SQLChunk? _chunkAtCursor(List<SQLChunk> chunks, Pos cursor) {
+SQLChunk? _chunkAtCursor(List<SQLChunk> chunks, int offset) {
+  // 先匹配光标落在语句字符范围内的语句；光标在块边界时优先选择下一个语句。
   for (final SQLChunk chunk in chunks) {
-    if (cursor.between(chunk.start, chunk.end)) {
+    if (chunk.start.cursor < 0) continue;
+    if (offset >= chunk.start.cursor && offset <= chunk.end.cursor) {
+      return chunk;
+    }
+  }
+  // 光标位于语句末尾分号之后（当前行结尾）时仍归属该语句。
+  for (final SQLChunk chunk in chunks) {
+    if (chunk.start.cursor < 0) continue;
+    if (offset == chunk.end.cursor + 1) {
       return chunk;
     }
   }
@@ -79,8 +90,7 @@ SqlQueryRange? sqlQueryRangeAtSelection({
   if (chunks.isEmpty) {
     return null;
   }
-  final Pos cursor = sqlCursorPosAtOffset(text, extent);
-  final SQLChunk chunk = _chunkAtCursor(chunks, cursor) ?? SQLChunk.empty();
+  final SQLChunk chunk = _chunkAtCursor(chunks, extent) ?? SQLChunk.empty();
   if (chunk.start.cursor < 0) {
     return null;
   }
@@ -111,8 +121,7 @@ String sqlQueryTextAtSelection({
   if (chunks.isEmpty) {
     return '';
   }
-  final Pos cursor = sqlCursorPosAtOffset(text, extent);
-  final SQLChunk chunk = _chunkAtCursor(chunks, cursor) ?? SQLChunk.empty();
+  final SQLChunk chunk = _chunkAtCursor(chunks, extent) ?? SQLChunk.empty();
   return chunk.content.trim();
 }
 
