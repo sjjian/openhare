@@ -66,6 +66,7 @@ class CustomDialog extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? titleIcon;
+  final Widget? trailing;
   final Widget? footerLeading;
   final Widget content;
   final List<Widget> actions;
@@ -77,6 +78,7 @@ class CustomDialog extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.titleIcon,
+    this.trailing,
     this.footerLeading,
     required this.content,
     required this.actions,
@@ -91,6 +93,7 @@ class CustomDialog extends StatelessWidget {
         title: title,
         subtitle: subtitle,
         titleIcon: titleIcon,
+        trailing: trailing,
         footerLeading: footerLeading,
         body: content,
         actions: actions,
@@ -105,6 +108,7 @@ class CustomDialogWidget extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? titleIcon;
+  final Widget? trailing;
   final Widget? footerLeading;
   final Widget body;
 
@@ -119,6 +123,7 @@ class CustomDialogWidget extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.titleIcon,
+    this.trailing,
     this.footerLeading,
     required this.body,
     required this.actions,
@@ -186,6 +191,11 @@ class CustomDialogWidget extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (trailing != null) ...[
+                        const SizedBox(width: kSpacingSmall),
+                        trailing!,
+                        const SizedBox(width: kSpacingSmall),
+                      ],
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [

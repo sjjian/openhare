@@ -2,7 +2,7 @@ import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/screens/settings/settings.dart';
 import 'package:client/screens/tasks/export_data.dart';
-import 'package:client/screens/tasks/task_overview.dart';
+import 'package:client/screens/tasks/task.dart';
 import 'package:client/services/sessions/session_drawer.dart';
 import 'package:client/services/sessions/session_sql_result.dart';
 import 'package:client/services/sessions/session_conn.dart';
@@ -326,17 +326,19 @@ class SessionOpBar extends ConsumerWidget {
 
   Widget taskOverviewWidget(BuildContext context, WidgetRef ref, SessionOpBarModel model) {
     final l10n = AppLocalizations.of(context)!;
+    final running = model.runningTaskCount > 0;
 
-    final childWidget = model.runningTaskCount > 0
-        ? const Loading.medium()
-        : RectangleIconButton.medium(
-            tooltip: l10n.scheduled_task,
-            icon: Icons.schedule,
-            onPressed: null,
-          );
-
-    return TaskOverviewMenu(
-      child: childWidget,
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        RectangleIconButton.medium(
+          tooltip: l10n.export_task,
+          icon: Icons.fact_check_outlined,
+          iconColor: running ? Colors.transparent : null,
+          onPressed: () => showTaskListDialog(context),
+        ),
+        if (running) const IgnorePointer(child: Loading.medium()),
+      ],
     );
   }
 

@@ -5,7 +5,6 @@ import 'package:client/screens/ai_agent/permission_ui.dart';
 import 'package:client/services/ai/mcp.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
-import 'package:client/widgets/divider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,15 +82,6 @@ class _MCPSettingPageState extends ConsumerState<MCPSettingPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.mcp_title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: kSpacingSmall),
-          const PixelDivider(),
-          const SizedBox(height: kSpacingMedium),
-          Text(
-            l10n.mcp_description,
-            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: kSpacingMedium),
           Row(
             children: [
               Expanded(

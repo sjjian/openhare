@@ -208,9 +208,9 @@
     "display_msg_no_result": "未选中SQL结果",
     "display_no_instance_and_add_instance": "未添加数据库实例，请先添加一个数据库实例",
     "display_no_instance_and_add_instance_button": "立即添加",
-    "scheduled_task": "定时任务",
-    "@scheduled_task": {
-      "description": "定时任务"
+    "export_task": "导出任务",
+    "@export_task": {
+      "description": "导出任务标题和按钮提示"
     },
     "task_status_pending": "待执行",
     "task_status_running": "执行中",
@@ -259,9 +259,6 @@
     "tooltip_open_folder": "打开文件所在目录",
     "tooltip_delete_task": "删除任务",
     "task_no_tasks": "暂无任务",
-    "task_view_more": "查看更多",
-    "task_recent_tasks": "最近任务",
-    "task_recent_tasks_subtitle": "运行中与最近至多 10 条",
     "export_data_title": "导出数据",
     "export_data_directory_label": "导出的目录",
     "export_data_directory_required": "请选择导出的目录",

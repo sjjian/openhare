@@ -1,24 +1,103 @@
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/models/tasks.dart';
-import 'package:client/screens/page_skeleton.dart';
 import 'package:client/services/tasks/export_data.dart';
 import 'package:client/utils/time_format.dart';
 import 'package:client/utils/open_file.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
+import 'package:client/widgets/dialog.dart';
 import 'package:client/widgets/empty.dart';
 import 'package:client/widgets/paginated_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class TaskPage extends StatelessWidget {
-  const TaskPage({super.key});
+Future<void> showTaskListDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return const _TaskListDialogContent();
+    },
+  );
+}
+
+class _TaskListDialogContent extends ConsumerStatefulWidget {
+  const _TaskListDialogContent();
+
+  @override
+  ConsumerState<_TaskListDialogContent> createState() => _TaskListDialogContentState();
+}
+
+class _TaskListDialogContentState extends ConsumerState<_TaskListDialogContent> {
+  final _searchTextController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final key = ref.read(exportDataTaskPaginationListProvider).key;
+    if (key != null && key.isNotEmpty) {
+      _searchTextController.text = key;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchTextController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const PageSkeleton(
-      key: Key("tasks"),
-      child: TaskTable(),
+    ref.listen<ExportDataTaskPaginationListModel>(exportDataTaskPaginationListProvider, (_, next) {
+      final key = next.key ?? '';
+      if (_searchTextController.text != key) {
+        _searchTextController.text = key;
+      }
+    });
+    final l10n = AppLocalizations.of(context)!;
+    final model = ref.watch(exportDataTaskPaginationListProvider);
+    final notifier = ref.read(exportDataTaskPaginationListProvider.notifier);
+
+    return CustomDialog(
+      titleIcon: const Icon(Icons.fact_check_outlined),
+      title: l10n.export_task,
+      trailing: SizedBox(
+        width: 200,
+        child: SearchBarTheme(
+          data: SearchBarThemeData(
+            elevation: const WidgetStatePropertyAll(0),
+            constraints: const BoxConstraints(minHeight: kIconButtonSizeSmall, maxWidth: 200),
+            backgroundColor: WidgetStatePropertyAll(Theme.of(context).colorScheme.surfaceContainerLow),
+            side: WidgetStatePropertyAll(BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+          ),
+          child: SearchBar(
+            controller: _searchTextController,
+            onChanged: (value) {
+              notifier.changePage(key: value);
+            },
+            onSubmitted: (value) {
+              notifier.changePage(key: value);
+            },
+            trailing: const [Icon(Icons.search)],
+          ),
+        ),
+      ),
+      maxWidth: 1000,
+      maxHeight: 640,
+      actions: [
+        TablePaginatedBar(
+          count: model.count,
+          filteredCount: model.filteredCount,
+          pageSize: model.pageSize,
+          pageNumber: model.pageNumber,
+          onChange: (pageNumber) {
+            notifier.changePage(
+              key: _searchTextController.text,
+              pageNumber: pageNumber,
+            );
+          },
+        ),
+      ],
+      content: const TaskTable(),
     );
   }
 }
@@ -33,7 +112,6 @@ class TaskTable extends ConsumerStatefulWidget {
 class _TaskTableState extends ConsumerState<TaskTable> {
   final Map<int, String> _fileErrors = {};
   final _verticalScrollController = ScrollController();
-  final _searchTextController = TextEditingController();
 
   String _statusLabel(BuildContext context, TaskStatus status) {
     final l10n = AppLocalizations.of(context)!;
@@ -69,33 +147,38 @@ class _TaskTableState extends ConsumerState<TaskTable> {
   @override
   void dispose() {
     _verticalScrollController.dispose();
-    _searchTextController.dispose();
     super.dispose();
   }
 
   Future<void> _openFile(String path, int taskId) async {
+    final l10n = AppLocalizations.of(context)!;
     setState(() => _fileErrors.remove(taskId));
 
     try {
       final success = await openFile(path);
+      if (!mounted) return;
       if (!success) {
-        setState(() => _fileErrors[taskId] = AppLocalizations.of(context)!.error_file_not_found(path));
+        setState(() => _fileErrors[taskId] = l10n.error_file_not_found(path));
       }
     } catch (e) {
-      setState(() => _fileErrors[taskId] = AppLocalizations.of(context)!.error_open_file_failed(e.toString()));
+      if (!mounted) return;
+      setState(() => _fileErrors[taskId] = l10n.error_open_file_failed(e.toString()));
     }
   }
 
   Future<void> _openFileInFolder(String path, int taskId) async {
+    final l10n = AppLocalizations.of(context)!;
     setState(() => _fileErrors.remove(taskId));
 
     try {
       final success = await openFileInFolder(path);
+      if (!mounted) return;
       if (!success) {
-        setState(() => _fileErrors[taskId] = AppLocalizations.of(context)!.error_file_not_found(path));
+        setState(() => _fileErrors[taskId] = l10n.error_file_not_found(path));
       }
     } catch (e) {
-      setState(() => _fileErrors[taskId] = AppLocalizations.of(context)!.error_open_folder_failed(e.toString()));
+      if (!mounted) return;
+      setState(() => _fileErrors[taskId] = l10n.error_open_folder_failed(e.toString()));
     }
   }
 
@@ -319,99 +402,33 @@ class _TaskTableState extends ConsumerState<TaskTable> {
   @override
   Widget build(BuildContext context) {
     final model = ref.watch(exportDataTaskPaginationListProvider);
-    final notifier = ref.read(exportDataTaskPaginationListProvider.notifier);
 
-    return BodyPageSkeleton(
-      bottomSpaceSize: kSpacingSmall,
-      header: Row(
-        children: [
-          Text(
-            AppLocalizations.of(context)!.scheduled_task,
-            style: Theme.of(context).textTheme.titleLarge,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                SearchBarTheme(
-                  data: const SearchBarThemeData(
-                    elevation: WidgetStatePropertyAll(0),
-                    constraints: BoxConstraints(
-                      minHeight: kIconSizeLarge,
-                      maxWidth: 200,
-                    ),
-                  ),
-                  child: SearchBar(
-                    controller: _searchTextController,
-                    backgroundColor: WidgetStatePropertyAll(
-                      Theme.of(context).colorScheme.surfaceContainerLow, // 导出任务页面搜索框背景色
-                    ),
-                    side: WidgetStatePropertyAll(
-                      BorderSide(
-                        color: Theme.of(context).colorScheme.outlineVariant, // 导出任务页面搜索框颜色. // todo: 抽取搜索框, 哪里都一样重复的代码
-                      ),
-                    ),
-                    onChanged: (value) {
-                      notifier.changePage(key: value);
-                    },
-                    onSubmitted: (value) {
-                      notifier.changePage(key: value);
-                    },
-                    trailing: const [Icon(Icons.search)],
-                  ),
-                ),
-              ],
+    return model.tasks.isEmpty
+        ? EmptyPage(
+            child: Text(
+              AppLocalizations.of(context)!.task_no_tasks,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant, // 没有任务时显示的文字颜色
+              ),
             ),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: model.tasks.isEmpty
-                ? EmptyPage(
-                    child: Text(
-                      AppLocalizations.of(context)!.task_no_tasks,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant, // 没有任务时显示的文字颜色
-                      ),
-                    ),
-                  )
-                : Scrollbar(
-                    controller: _verticalScrollController,
-                    child: SingleChildScrollView(
-                      controller: _verticalScrollController,
-                      scrollDirection: Axis.vertical,
-                      child: DataTable(
-                        checkboxHorizontalMargin: 0,
-                        horizontalMargin: 0,
-                        columnSpacing: kSpacingSmall,
-                        dividerThickness: kDividerThickness,
-                        showBottomBorder: true,
-                        columns: _buildColumns(context),
-                        rows: model.tasks.map(_buildDataRow).toList(),
-                        sortAscending: false,
-                        showCheckboxColumn: true,
-                      ),
-                    ),
-                  ),
-          ),
-          TablePaginatedBar(
-            count: model.count,
-            filteredCount: model.filteredCount,
-            pageSize: model.pageSize,
-            pageNumber: model.pageNumber,
-            onChange: (pageNumber) {
-              notifier.changePage(
-                key: _searchTextController.text,
-                pageNumber: pageNumber,
-              );
-            },
-          ),
-        ],
-      ),
-    );
+          )
+        : Scrollbar(
+            controller: _verticalScrollController,
+            child: SingleChildScrollView(
+              controller: _verticalScrollController,
+              scrollDirection: Axis.vertical,
+              child: DataTable(
+                checkboxHorizontalMargin: 0,
+                horizontalMargin: 0,
+                columnSpacing: kSpacingSmall,
+                dividerThickness: kDividerThickness,
+                showBottomBorder: true,
+                columns: _buildColumns(context),
+                rows: model.tasks.map(_buildDataRow).toList(),
+                sortAscending: false,
+                showCheckboxColumn: true,
+              ),
+            ),
+          );
   }
 }

@@ -823,9 +823,9 @@
   "@display_no_instance_and_add_instance_button": {
     "description": "No database instance added, please add a database instance first"
   },
-  "scheduled_task": "Scheduled Task",
-  "@scheduled_task": {
-    "description": "Scheduled Task"
+  "export_task": "Export Tasks",
+  "@export_task": {
+    "description": "Export tasks dialog title and button tooltip"
   },
   "task_status_pending": "Pending",
   "@task_status_pending": {
@@ -933,18 +933,6 @@
   "task_no_tasks": "No tasks",
   "@task_no_tasks": {
     "description": "No tasks message"
-  },
-  "task_view_more": "View more",
-  "@task_view_more": {
-    "description": "View more tasks link"
-  },
-  "task_recent_tasks": "Recent Tasks",
-  "@task_recent_tasks": {
-    "description": "Recent tasks header"
-  },
-  "task_recent_tasks_subtitle": "Top 10 tasks (running + recent)",
-  "@task_recent_tasks_subtitle": {
-    "description": "Task overview: up to 5 running + 5 recent (10 total)"
   },
   "export_data_title": "Export Data",
   "@export_data_title": {

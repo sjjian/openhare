@@ -19,7 +19,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:client/l10n/app_localizations.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:client/screens/tasks/task.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
@@ -39,10 +38,6 @@ class App extends HookConsumerWidget {
       GoRoute(
         path: "/ai",
         pageBuilder: (context, state) => const NoTransitionPage<void>(child: AISessionsPage()),
-      ),
-      GoRoute(
-        path: "/tasks",
-        pageBuilder: (context, state) => const NoTransitionPage<void>(child: TaskPage()),
       ),
       GoRoute(
         path: '/settings',
@@ -168,13 +163,6 @@ class _ScaffoldWithNavRailState extends State<ScaffoldWithNavRail> {
                 ),
               ),
               NavigationRailDestination(
-                icon: const Icon(Icons.schedule),
-                label: Text(
-                  AppLocalizations.of(context)!.scheduled_task,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              NavigationRailDestination(
                 icon: HugeIcon(
                   icon: HugeIcons.strokeRoundedDatabase,
                   color: Theme.of(context).colorScheme.onSurfaceVariant, // navigation rail 默认icon颜色
@@ -221,17 +209,14 @@ class _ScaffoldWithNavRailState extends State<ScaffoldWithNavRail> {
     if (location.startsWith('/ai')) {
       return 1;
     }
-    if (location.startsWith('/tasks')) {
+    if (location.startsWith('/instances')) {
       return 2;
     }
-    if (location.startsWith('/instances')) {
+    if (location.startsWith('/settings')) {
       return 3;
     }
-    if (location.startsWith('/settings')) {
-      return 4;
-    }
     if (location.startsWith('/about')) {
-      return 5;
+      return 4;
     }
     return 0;
   }
@@ -248,15 +233,12 @@ class _ScaffoldWithNavRailState extends State<ScaffoldWithNavRail> {
         GoRouter.of(context).go('/ai');
         break;
       case 2:
-        GoRouter.of(context).go('/tasks');
-        break;
-      case 3:
         GoRouter.of(context).go('/instances');
         break;
-      case 4:
+      case 3:
         GoRouter.of(context).go('/settings');
         break;
-      case 5:
+      case 4:
         GoRouter.of(context).go('/about');
         break;
     }
