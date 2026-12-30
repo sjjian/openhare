@@ -144,7 +144,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     final l10n = AppLocalizations.of(context)!;
     final search = sessionController.metadataSearchController;
     return Padding(
-      padding: const EdgeInsets.only(bottom: kSpacingTiny),
+      padding: const EdgeInsets.fromLTRB(kSpacingTiny, 0, kSpacingTiny + kDividerThickness, kSpacingTiny),
       child: Row(
         children: [
           Expanded(
@@ -346,8 +346,8 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     }
 
     return Container(
-      height: kIconButtonSizeSmall,
-      padding: const EdgeInsets.symmetric(horizontal: kSpacingTiny),
+      height: bottomBarHeight + kSpacingTiny + kDividerThickness, // 与 SQL Result 标题栏整体高度对齐
+      padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: Theme.of(context).dividerColor),
@@ -580,12 +580,15 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
             controller: sessionController.metadataDetailSplitViewCtrl,
             axis: Axis.vertical,
             showSecond: showDetail,
-            first: _treePane(
-              context,
-              controller,
-              sessionController,
-              selected,
-              selectedDimmed: showSqlResult,
+            first: Padding(
+              padding: const EdgeInsets.only(left: kSpacingTiny, right: kSpacingTiny + kDividerThickness),
+              child: _treePane(
+                context,
+                controller,
+                sessionController,
+                selected,
+                selectedDimmed: showSqlResult,
+              ),
             ),
             second: showSqlResult
                 ? SessionDrawerSqlResultDetail(
@@ -610,8 +613,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     final drawer = ref.watch(sessionDrawerProvider);
 
     return Padding(
-      // 左侧紧邻分割线，右侧多留一个分割线宽度才能与左侧视觉对齐
-      padding: const EdgeInsets.fromLTRB(kSpacingTiny, kSpacingTiny, kSpacingTiny + kDividerThickness, kSpacingTiny),
+      padding: const EdgeInsets.symmetric(vertical: kSpacingTiny),
       child: model.when(
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,

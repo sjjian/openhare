@@ -54,10 +54,10 @@ class SessionController {
       editorResultSplitViewCtrl: SplitViewController(secondSize: 500, firstMinSize: 100, secondMinSize: 140),
       rightSidebarSplitViewCtrl: SplitViewController(secondSize: 400, firstMinSize: 300, secondMinSize: 360),
       metadataDetailSplitViewCtrl: SplitViewController(
-        secondSize: 0,
-        firstMinSize: 80,
-        secondMinSize: 110,
-        initialSecondRatio: 0.4,
+        // 右侧元数据区上下各留 5px，详情栏比左侧 SQL 结果区少 5px 时两者分割线顶部对齐
+        secondSize: 495,
+        firstMinSize: 95,
+        secondMinSize: 135,
       ),
       // sql editor
       sqlEditorController: sqlEditorController,

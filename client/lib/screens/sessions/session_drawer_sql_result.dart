@@ -82,7 +82,7 @@ class SessionDrawerSqlResultDetail extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            height: kIconButtonSizeSmall,
+            height: bottomBarHeight + kSpacingTiny + kDividerThickness, // 与 SQL Result 标题栏整体高度对齐
             padding: const EdgeInsets.symmetric(horizontal: kSpacingTiny),
             decoration: BoxDecoration(
               border: Border(
