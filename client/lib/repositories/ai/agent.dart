@@ -330,8 +330,14 @@ class AIAgentTranscriptStore {
   }
 }
 
-/// Resolved lazily by the file transcript store on first access.
+/// Resolved at app startup by [initAITranscriptDirectory] so synchronous
+/// transcript reads on cold start can find existing conversation files.
 Directory? _aiTranscriptDirectory;
+
+/// Resolves the transcript directory before the UI reads any AI sessions.
+Future<void> initAITranscriptDirectory() async {
+  _aiTranscriptDirectory ??= await _openTranscriptDirectory();
+}
 
 Future<Directory> _openTranscriptDirectory() async {
   final base = await getApplicationSupportDirectory();

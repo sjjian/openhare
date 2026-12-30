@@ -1,3 +1,4 @@
+import 'package:client/repositories/ai/agent.dart';
 import 'package:client/repositories/repo.dart';
 import 'package:client/screens/app.dart';
 import 'package:client/utils/logger.dart';
@@ -39,6 +40,10 @@ void main(List<String> args) async {
     log.i('objectbox initializing');
     await initObjectbox();
     log.i('objectbox initialized');
+
+    log.i('ai transcript directory initializing');
+    await initAITranscriptDirectory();
+    log.i('ai transcript directory initialized');
 
     log.i('window manager initializing');
     await windowManager.ensureInitialized();
