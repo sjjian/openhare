@@ -1254,7 +1254,50 @@
   "ai_sql_view_sql": "SQL",
   "ai_sql_view_result": "Result",
   "ai_query_empty": "No queries in this database session yet.",
-  "mcp_capabilities": "Allowed capabilities",
+  "mcp_capabilities": "Permission settings",
+  "@mcp_capabilities": {
+    "description": "MCP settings section title for permission configuration"
+  },
+  "mcp_config": "Configuration",
+  "@mcp_config": {
+    "description": "MCP settings field label for generated client configuration JSON"
+  },
+  "mcp_copy_config": "Copy configuration",
+  "@mcp_copy_config": {
+    "description": "Button tooltip to copy MCP client configuration JSON"
+  },
+  "mcp_config_copied": "Configuration copied",
+  "@mcp_config_copied": {
+    "description": "Message shown after copying MCP client configuration JSON"
+  },
+  "mcp_permission_scope_sql": "SQL",
+  "@mcp_permission_scope_sql": {
+    "description": "Permission scope tag: SQL execution"
+  },
+  "mcp_permission_scope_platform": "Platform API",
+  "@mcp_permission_scope_platform": {
+    "description": "Permission scope tag: platform API"
+  },
+  "mcp_permission_query_desc": "SQL: run read-only queries (SELECT, etc.).",
+  "@mcp_permission_query_desc": {
+    "description": "Description for MCP query permission"
+  },
+  "mcp_permission_read_desc": "Platform API: view instances, sessions, query history, and results.",
+  "@mcp_permission_read_desc": {
+    "description": "Description for MCP read permission"
+  },
+  "mcp_permission_write_desc": "SQL: write statements; Platform API: create database instances.",
+  "@mcp_permission_write_desc": {
+    "description": "Description for MCP write permission"
+  },
+  "mcp_permission_update_desc": "Platform API: update instance configuration or switch session schema.",
+  "@mcp_permission_update_desc": {
+    "description": "Description for MCP update permission"
+  },
+  "mcp_permission_delete_desc": "SQL: destructive statements; Platform API: delete database instances.",
+  "@mcp_permission_delete_desc": {
+    "description": "Description for MCP delete permission"
+  },
   "ai_tool_confirm_save": "Save",
   "ai_tool_confirm_create": "Create",
   "ai_tool_confirm_delete": "Delete",

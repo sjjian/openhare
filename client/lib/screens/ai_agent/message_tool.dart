@@ -4,10 +4,10 @@ import 'package:ai_agent/ai_agent.dart';
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/screens/ai_agent/ai_error_text.dart';
 import 'package:client/widgets/button.dart';
+import 'package:client/widgets/code_highlight.dart';
 import 'package:client/widgets/const.dart';
 import 'package:flutter/material.dart';
 import 'package:re_highlight/languages/javascript.dart';
-import 'package:re_highlight/languages/json.dart';
 import 'package:re_highlight/re_highlight.dart';
 import 'package:re_highlight/styles/atom-one-dark.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
@@ -16,7 +16,6 @@ import 'package:re_highlight/styles/atom-one-light.dart';
 ///
 /// Tool-specific structure lives in `toolResult.data` JSON and is rendered
 /// here without any typed result models.
-final Highlight _toolJsonHighlighter = Highlight()..registerLanguage('json', langJson);
 final Highlight _toolJsHighlighter = Highlight()..registerLanguage('javascript', langJavascript);
 
 class ToolCallWidget extends StatefulWidget {
@@ -166,15 +165,7 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
     final text = _encodeJsonValue(value);
     return Padding(
       padding: const EdgeInsets.only(bottom: kSpacingTiny),
-      child: SelectableText.rich(
-        _highlightCodeSpan(
-          text,
-          baseStyle,
-          theme.brightness,
-          highlighter: _toolJsonHighlighter,
-          language: 'json',
-        ),
-      ),
+      child: JsonCodeText(text, style: baseStyle),
     );
   }
 

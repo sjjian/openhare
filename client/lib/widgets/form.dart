@@ -15,6 +15,16 @@ abstract final class FormFieldValidators {
   }
 }
 
+/// 紧凑输入框的容器背景样式，用于非 TextField 的只读字段/代码块。
+BoxDecoration denseFieldBoxDecoration(BuildContext context) {
+  final cs = Theme.of(context).colorScheme;
+  return BoxDecoration(
+    color: cs.surfaceContainerLow,
+    borderRadius: BorderRadius.circular(4),
+    border: Border.all(color: cs.outlineVariant),
+  );
+}
+
 /// 管理 Tracked field 子树内的校验状态与 [GlobalKey] 注册（非 [TextEditingController]）。
 class TrackedFormValidationController extends ChangeNotifier {
   final Map<String, GlobalKey<FormFieldState>> _lazyFormFieldKeys = {};
@@ -173,7 +183,7 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
   Widget? buildSuffix(BuildContext context) => suffixIcon ?? suffixIconBuilder?.call(context);
 
   /// 紧凑输入框装饰（标签由左侧 [labeledRow] 承担）。
-  static InputDecoration _denseInputDecoration(
+  static InputDecoration denseInputDecoration(
     BuildContext context, {
     EdgeInsetsGeometry? contentPadding,
     String? helperText,
@@ -269,7 +279,7 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
       controller: controller,
       validator: resolveValidator(context),
       style: Theme.of(context).textTheme.bodyMedium,
-      decoration: _denseInputDecoration(
+      decoration: denseInputDecoration(
         context,
         contentPadding: contentPadding,
         hintText: hintText,
@@ -398,6 +408,7 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
     this.defaultValue,
     this.helperText,
     this.readOnly = false,
+    this.hideLabel = false,
   });
 
   final String label;
@@ -407,6 +418,7 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
   final String? defaultValue;
   final String? helperText;
   final bool readOnly;
+  final bool hideLabel;
 
   static String _labelFor(Map<String, String>? labels, String value) => labels?[value] ?? value;
 
@@ -428,7 +440,7 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
     FormFieldState<String> fieldState, {
     String? helperText,
   }) {
-    final base = TrackedTextFormField._denseInputDecoration(context, helperText: helperText);
+    final base = TrackedTextFormField.denseInputDecoration(context, helperText: helperText);
     if (!fieldState.hasError) {
       return base;
     }
@@ -457,97 +469,102 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
     final menuMaxHeight = opts.length * itemHeight + kSpacingSmall * 2;
     final cappedMenuHeight = menuMaxHeight > 280 ? 280.0 : menuMaxHeight;
 
+    final field = FormField<String>(
+      key: form._formFieldKey(fieldName),
+      initialValue: effective,
+      autovalidateMode: AutovalidateMode.onUnfocus,
+      validator: resolveValidator(context),
+      builder: (fieldState) {
+        final display = _effectiveValue(opts, controller.text, defaultValue);
+        if (fieldState.value != display) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) {
+              return;
+            }
+            fieldState.didChange(display);
+          });
+        }
+
+        if (readOnly) {
+          return InputDecorator(
+            decoration: _fieldDecoration(context, fieldState, helperText: helperText).copyWith(enabled: false),
+            isEmpty: false,
+            child: Text(
+              _labelFor(labels, display),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
+            ),
+          );
+        }
+
+        return InputDecorator(
+          decoration: _fieldDecoration(context, fieldState, helperText: helperText),
+          isEmpty: false,
+          child: OverlayMenu(
+            alignmentInset: const EdgeInsets.symmetric(horizontal: kSpacingSmall, vertical: kSpacingSmall),
+            maxWidth: 400,
+            maxHeight: cappedMenuHeight,
+            spacing: kSpacingTiny,
+            header: OverlayMenuHeader(height: kSpacingSmall, child: SizedBox.shrink()),
+            footer: OverlayMenuFooter(height: kSpacingSmall, child: SizedBox.shrink()),
+            tabs: [
+              for (final e in opts)
+                OverlayMenuItem(
+                  height: itemHeight,
+                  onTabSelected: () {
+                    controller.text = e;
+                    fieldState.didChange(e);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _labelFor(labels, e),
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: e == display ? FontWeight.w600 : FontWeight.normal,
+                              color: e == display ? cs.primary : null,
+                            ),
+                          ),
+                        ),
+                        if (e == display) Icon(Icons.check, size: 18, color: cs.primary),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _labelFor(labels, display),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  Icon(Icons.expand_more, size: 20, color: cs.onSurfaceVariant),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (hideLabel) {
+      return field;
+    }
     return TrackedTextFormField.labeledRow(
       context: context,
       label: label,
       isRequired: isRequired,
-      child: FormField<String>(
-        key: form._formFieldKey(fieldName),
-        initialValue: effective,
-        autovalidateMode: AutovalidateMode.onUnfocus,
-        validator: resolveValidator(context),
-        builder: (fieldState) {
-          final display = _effectiveValue(opts, controller.text, defaultValue);
-          if (fieldState.value != display) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!context.mounted) {
-                return;
-              }
-              fieldState.didChange(display);
-            });
-          }
-
-          if (readOnly) {
-            return InputDecorator(
-              decoration: _fieldDecoration(context, fieldState, helperText: helperText).copyWith(enabled: false),
-              isEmpty: false,
-              child: Text(
-                _labelFor(labels, display),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium,
-              ),
-            );
-          }
-
-          return InputDecorator(
-            decoration: _fieldDecoration(context, fieldState, helperText: helperText),
-            isEmpty: false,
-            child: OverlayMenu(
-              alignmentInset: const EdgeInsets.symmetric(horizontal: kSpacingSmall, vertical: kSpacingSmall),
-              maxWidth: 400,
-              maxHeight: cappedMenuHeight,
-              spacing: kSpacingTiny,
-              header: OverlayMenuHeader(height: kSpacingSmall, child: SizedBox.shrink()),
-              footer: OverlayMenuFooter(height: kSpacingSmall, child: SizedBox.shrink()),
-              tabs: [
-                for (final e in opts)
-                  OverlayMenuItem(
-                    height: itemHeight,
-                    onTabSelected: () {
-                      controller.text = e;
-                      fieldState.didChange(e);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _labelFor(labels, e),
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: e == display ? FontWeight.w600 : FontWeight.normal,
-                                color: e == display ? cs.primary : null,
-                              ),
-                            ),
-                          ),
-                          if (e == display) Icon(Icons.check, size: 18, color: cs.primary),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _labelFor(labels, display),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                    Icon(Icons.expand_more, size: 20, color: cs.onSurfaceVariant),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+      child: field,
     );
   }
 }

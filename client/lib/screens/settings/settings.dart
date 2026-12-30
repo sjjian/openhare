@@ -8,6 +8,7 @@ import 'package:client/screens/settings/mcp_settings.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/dialog.dart';
+import 'package:client/widgets/form.dart';
 import 'package:client/widgets/loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -167,147 +168,172 @@ class SystemSettingPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    final theme = Theme.of(context);
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kSettingsContentMaxWidth),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               l10n.preferences,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: theme.textTheme.titleMedium,
             ),
-          ],
-        ),
-        const SizedBox(height: kSpacingSmall),
-        const PixelDivider(),
-        const SizedBox(height: kSpacingMedium),
-        Row(
-          children: [
-            SizedBox(
-              width: 120,
-              child: Row(
-                children: [
-                  const RectangleIconButton.medium(icon: Icons.language),
-                  const SizedBox(width: kSpacingSmall),
-                  Text(l10n.language),
-                ],
+            const SizedBox(height: kSpacingSmall),
+            const PixelDivider(),
+            const SizedBox(height: kSpacingMedium),
+            _PreferenceRow(
+              icon: Icons.language,
+              label: l10n.language,
+              child: _SettingEnumDropdown(
+                value: model.language,
+                values: const ["en", "zh"],
+                labels: const {"en": "English", "zh": "中文"},
+                onChanged: ref.read(systemSettingServiceProvider.notifier).setLanguage,
               ),
             ),
+            const SizedBox(height: kSpacingSmall),
+            _PreferenceRow(
+              icon: Icons.color_lens,
+              label: l10n.theme,
+              child: _SettingEnumDropdown(
+                value: model.theme,
+                values: const ["light", "dark"],
+                labels: {
+                  "light": l10n.theme_light,
+                  "dark": l10n.theme_dark,
+                },
+                onChanged: ref.read(systemSettingServiceProvider.notifier).setTheme,
+              ),
+            ),
+            const SizedBox(height: kSpacingLarge),
             Row(
               children: [
-                _SettingRadioOption(
-                  title: const Text("English"),
-                  value: "en",
-                  selectedValue: model.language,
-                  onTap: () => ref.read(systemSettingServiceProvider.notifier).setLanguage("en"),
+                Text(
+                  l10n.settings_shortcuts_section,
+                  style: theme.textTheme.titleMedium,
                 ),
-                const SizedBox(width: 8),
-                _SettingRadioOption(
-                  title: const Text("中文"),
-                  value: "zh",
-                  selectedValue: model.language,
-                  onTap: () => ref.read(systemSettingServiceProvider.notifier).setLanguage("zh"),
+                const Spacer(),
+                LinkButton(
+                  text: l10n.settings_shortcut_view_all,
+                  onPressed: () => showSqlEditorShortcutsDialog(context, ref),
                 ),
               ],
             ),
-            const Spacer(),
-          ],
-        ),
-        const SizedBox(height: kSpacingSmall),
-        Row(
-          children: [
-            SizedBox(
-              width: 120,
-              child: Row(
-                children: [
-                  const RectangleIconButton.medium(icon: Icons.color_lens),
-                  const SizedBox(width: kSpacingSmall),
-                  Text(l10n.theme),
-                ],
+            const SizedBox(height: kSpacingSmall),
+            const PixelDivider(),
+            const SizedBox(height: kSpacingMedium),
+            ShortcutSettingField(
+              label: l10n.button_tooltip_run_sql,
+              kind: KeyboardShortcut.sqlExecute,
+              leading: const _SettingLeadingIcon(
+                icon: Icons.play_circle_outline_rounded,
+                iconColor: Colors.green,
               ),
             ),
-            Row(
-              children: [
-                _SettingRadioOption(
-                  title: Text(l10n.theme_light),
-                  value: "light",
-                  selectedValue: model.theme,
-                  onTap: () => ref.read(systemSettingServiceProvider.notifier).setTheme("light"),
-                ),
-                const SizedBox(width: 8),
-                _SettingRadioOption(
-                  title: Text(l10n.theme_dark),
-                  value: "dark",
-                  selectedValue: model.theme,
-                  onTap: () => ref.read(systemSettingServiceProvider.notifier).setTheme("dark"),
-                ),
-              ],
+            const SizedBox(height: kSpacingSmall),
+            ShortcutSettingField(
+              label: l10n.button_tooltip_run_sql_new_tab,
+              kind: KeyboardShortcut.sqlExecuteAdd,
+              leading: const _SettingLeadingIcon(
+                icon: Icons.not_started_outlined,
+                iconColor: Colors.green,
+              ),
             ),
-            const Spacer(),
+            const SizedBox(height: kSpacingSmall),
+            ShortcutSettingField(
+              label: l10n.button_tooltip_explain_sql,
+              kind: KeyboardShortcut.sqlExplain,
+              leading: const _SettingLeadingIcon(
+                icon: Icons.poll_outlined,
+                iconColor: Color.fromARGB(255, 241, 192, 84),
+              ),
+            ),
+            const SizedBox(height: kSpacingSmall),
+            ShortcutSettingField(
+              label: l10n.button_tooltip_sql_result_download,
+              kind: KeyboardShortcut.sqlExport,
+              leading: const _SettingLeadingIcon(
+                icon: Icons.file_download_sharp,
+                iconColor: Colors.green,
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: kSpacingLarge),
-        Row(
-          children: [
-            Text(
-              l10n.settings_shortcuts_section,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(width: kSpacingSmall),
-            LinkButton(
-              text: l10n.settings_shortcut_view_all,
-              onPressed: () => showSqlEditorShortcutsDialog(context, ref),
-            ),
-            const Spacer(),
-          ],
-        ),
-        const SizedBox(height: kSpacingSmall),
-        const PixelDivider(),
-        const SizedBox(height: kSpacingMedium),
-        ShortcutSettingField(
-          kind: KeyboardShortcut.sqlExecute,
-          leading: RectangleIconButton.medium(
-            tooltip: l10n.button_tooltip_run_sql,
-            icon: Icons.play_circle_outline_rounded,
-            iconColor: Colors.green,
-            verticalOffset: 0,
-            onPressed: null,
+      ),
+    );
+  }
+}
+
+class _PreferenceRow extends StatelessWidget {
+  const _PreferenceRow({
+    required this.icon,
+    required this.label,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 140,
+          child: Row(
+            children: [
+              _SettingLeadingIcon(icon: icon),
+              const SizedBox(width: kSpacingSmall),
+              Flexible(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: kSpacingSmall),
-        ShortcutSettingField(
-          kind: KeyboardShortcut.sqlExecuteAdd,
-          leading: RectangleIconButton.medium(
-            tooltip: l10n.button_tooltip_run_sql_new_tab,
-            icon: Icons.not_started_outlined,
-            iconColor: Colors.green,
-            verticalOffset: 0,
-            onPressed: null,
-          ),
-        ),
-        const SizedBox(height: kSpacingSmall),
-        ShortcutSettingField(
-          kind: KeyboardShortcut.sqlExplain,
-          leading: RectangleIconButton.medium(
-            tooltip: l10n.button_tooltip_explain_sql,
-            icon: Icons.poll_outlined,
-            iconColor: Color.fromARGB(255, 241, 192, 84),
-            verticalOffset: 0,
-            onPressed: null,
-          ),
-        ),
-        const SizedBox(height: kSpacingSmall),
-        ShortcutSettingField(
-          kind: KeyboardShortcut.sqlExport,
-          leading: RectangleIconButton.medium(
-            tooltip: l10n.button_tooltip_sql_result_download,
-            icon: Icons.file_download_sharp,
-            iconColor: Colors.green,
-            verticalOffset: 1,
-            onPressed: null,
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: child,
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 设置项左侧图标容器，统一圆角底色与图标尺寸。
+class _SettingLeadingIcon extends StatelessWidget {
+  const _SettingLeadingIcon({
+    required this.icon,
+    this.iconColor,
+  });
+
+  final IconData icon;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: kIconButtonSizeMedium,
+      height: kIconButtonSizeMedium,
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        icon,
+        size: kIconSizeMedium,
+        color: iconColor ?? colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }
@@ -457,10 +483,12 @@ class ShortcutSettingField extends ConsumerStatefulWidget {
     super.key,
     required this.kind,
     required this.leading,
+    required this.label,
   });
 
   final KeyboardShortcut kind;
   final Widget leading;
+  final String label;
 
   @override
   ConsumerState<ShortcutSettingField> createState() => ShortcutSettingFieldState();
@@ -594,14 +622,10 @@ class ShortcutSettingFieldState extends ConsumerState<ShortcutSettingField> {
     final notifier = ref.read(systemSettingServiceProvider.notifier);
     final displayLabel = notifier.getShortcutModel(widget.kind).toDisplayString();
 
-    final outlineVariant = theme.colorScheme.outlineVariant;
-    final primary = theme.colorScheme.primary;
+    final colorScheme = theme.colorScheme;
+    final primary = colorScheme.primary;
+    final outlineVariant = colorScheme.outlineVariant;
     final hasFocus = _focusNode.hasFocus;
-    final borderSide = BorderSide(
-      color: hasFocus ? primary : outlineVariant,
-      width: hasFocus ? 2 : 1,
-    );
-    const shortcutFieldRadius = BorderRadius.all(Radius.circular(12));
 
     final captureField = Tooltip(
       message: l10n.settings_shortcut_field_hint,
@@ -613,20 +637,27 @@ class ShortcutSettingFieldState extends ConsumerState<ShortcutSettingField> {
           child: GestureDetector(
             onTap: () => _focusNode.requestFocus(),
             behavior: HitTestBehavior.opaque,
-            child: InputDecorator(
-              isFocused: hasFocus,
-              decoration: InputDecoration(
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                border: OutlineInputBorder(borderSide: borderSide, borderRadius: shortcutFieldRadius),
-                enabledBorder: OutlineInputBorder(borderSide: borderSide, borderRadius: shortcutFieldRadius),
-                focusedBorder: OutlineInputBorder(borderSide: borderSide, borderRadius: shortcutFieldRadius),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeOut,
+              height: 36,
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: hasFocus ? colorScheme.surfaceContainerLowest : colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: hasFocus ? primary : outlineVariant,
+                  width: hasFocus ? 1.5 : 1,
+                ),
               ),
               child: Text(
                 displayLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyLarge,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
@@ -638,18 +669,33 @@ class ShortcutSettingFieldState extends ConsumerState<ShortcutSettingField> {
       onTapOutside: (_) {
         _focusNode.unfocus();
       },
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          widget.leading,
-          const SizedBox(width: kSpacingSmall),
-          SizedBox(width: 240, child: captureField),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              widget.leading,
+              const SizedBox(width: kSpacingSmall),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: theme.textTheme.bodyMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: kSpacingMedium),
+              SizedBox(width: 140, child: captureField),
+            ],
+          ),
           if (_conflictMessage != null) ...[
-            const SizedBox(width: kSpacingSmall),
-            Expanded(
+            const SizedBox(height: kSpacingTiny),
+            Padding(
+              padding: const EdgeInsets.only(left: kIconButtonSizeMedium + kSpacingSmall),
               child: Text(
                 _conflictMessage!,
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.error),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -661,53 +707,69 @@ class ShortcutSettingFieldState extends ConsumerState<ShortcutSettingField> {
   }
 }
 
-class _SettingRadioOption extends StatelessWidget {
-  final Widget title;
-  final String value;
-  final String selectedValue;
-  final VoidCallback onTap;
-
-  const _SettingRadioOption({
-    required this.title,
+class _SettingEnumDropdown extends StatefulWidget {
+  const _SettingEnumDropdown({
     required this.value,
-    required this.selectedValue,
-    required this.onTap,
+    required this.values,
+    required this.labels,
+    required this.onChanged,
   });
+
+  final String value;
+  final List<String> values;
+  final Map<String, String> labels;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SettingEnumDropdown> createState() => _SettingEnumDropdownState();
+}
+
+class _SettingEnumDropdownState extends State<_SettingEnumDropdown> {
+  late final TextEditingController _controller;
+  final TrackedFormValidationController _validationController = TrackedFormValidationController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value);
+    _controller.addListener(_handleControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SettingEnumDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) {
+      _controller.text = widget.value;
+    }
+  }
+
+  void _handleControllerChanged() {
+    final value = _controller.text;
+    if (value != widget.value) {
+      widget.onChanged(value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_handleControllerChanged);
+    _controller.dispose();
+    _validationController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isSelected = selectedValue == value;
-
     return SizedBox(
       width: 140,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.all(kSpacingSmall),
-            decoration: BoxDecoration(
-              color: isSelected ? colorScheme.surfaceContainerLow : colorScheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: colorScheme.outlineVariant),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  size: kIconSizeSmall,
-                  color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: kSpacingSmall),
-                Expanded(child: title),
-              ],
-            ),
-          ),
-        ),
+      child: TrackedEnumFormField(
+        validationController: _validationController,
+        fieldName: 'setting',
+        label: '',
+        hideLabel: true,
+        controller: _controller,
+        enumValues: widget.values,
+        labels: widget.labels,
       ),
     );
   }
