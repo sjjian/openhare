@@ -116,6 +116,33 @@ class _SessionDbState {
   bool disposed = false;
 
   void notify() => onChanged?.call();
+
+  /// Keeps only the newest [kAIDBQueriesPerSessionLimit] query records for one
+  /// database session so old results can be garbage collected. In-flight
+  /// queries are never evicted.
+  void trimQueriesForSession(SessionId dbSessionId) {
+    final queryIds = <int>[
+      for (final entry in queries.entries)
+        if (entry.value.resultId.sessionId == dbSessionId) entry.key,
+    ]..sort();
+    var excess = queryIds.length - kAIDBQueriesPerSessionLimit;
+    if (excess <= 0) return;
+    for (final queryId in queryIds) {
+      if (excess <= 0) break;
+      final model = queries[queryId];
+      if (model == null) continue;
+      final finished =
+          model.state == SQLExecuteState.done ||
+          model.state == SQLExecuteState.error ||
+          model.state == SQLExecuteState.cancel;
+      if (!finished) continue;
+      queries.remove(queryId);
+      jobs.remove(queryId);
+      final publicId = queryPublicIds.remove(queryId);
+      if (publicId != null) publicQueryIds.remove(publicId);
+      excess--;
+    }
+  }
 }
 
 class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
@@ -289,6 +316,7 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
     state.queries[queryValue] = model;
     state.queryPublicIds[queryValue] = publicId;
     state.publicQueryIds[publicId] = queryValue;
+    state.trimQueriesForSession(session.id);
     final job = _QueryJob(queryValue, session.id);
     state.jobs[queryValue] = job;
     state.notify();

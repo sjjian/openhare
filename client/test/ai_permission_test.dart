@@ -218,5 +218,14 @@ void main() {
     expect(prompt, contains('ask'));
     expect(prompt, contains('query_cancelled'));
     expect(prompt, contains('user manually cancelled'));
+    expect(prompt, contains('sessions_open reuses the existing session'));
+    expect(prompt, contains('newest 50 query records'));
+    expect(prompt, contains('sql.query'));
+    expect(prompt, contains('sql.modify'));
+    expect(prompt, contains('sql.dangerous'));
+    expect(prompt, contains('platform.create'));
+    expect(prompt, contains('platform.delete'));
+    expect(prompt, contains('allow, ask, or deny'));
+    expect(prompt, contains('maximum number of open database sessions'));
   });
 }

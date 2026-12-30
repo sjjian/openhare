@@ -42,6 +42,9 @@ abstract class AISessionRepo {
 /// Message returned to the model when the user cancels a running query.
 const kAIQueryCancelledByUserMessage = 'The user manually cancelled this query.';
 
+/// 每个数据库会话最多保留的查询记录数，超出后淘汰最早的已结束记录。
+const int kAIDBQueriesPerSessionLimit = 50;
+
 /// Error raised by AI DB session operations before crossing into the sandbox API.
 class AIDBException implements Exception {
   const AIDBException(this.code, this.message, {this.data});
