@@ -15,7 +15,8 @@ openhare 是一款 AI 驱动的跨平台桌面 SQL 客户端，支持多数据�
 </p>
 
 <p align="center">
-  <img src="./product.png" alt="openhare product screenshot" width="800"/>
+  <img src="./product_ai_chat.png" alt="openhare AI 对话截图" width="49%"/>
+  <img src="./product_db_session.png" alt="openhare 数据库会话截图" width="49%"/>
 </p>
 
 <p align="center">
@@ -27,10 +28,15 @@ openhare 是一款 AI 驱动的跨平台桌面 SQL 客户端，支持多数据�
 
 ## 核心特性
 - **轻量原生**：下载即用、安装便捷，无 WebView、无内嵌浏览器；基于 Flutter 原生桌面 UI，内存占用低。
-- **AI 智能辅助**：内置 AI 帮助你编写、优化并理解 SQL；高危语句执行前会征求确认，保障数据安全。
 - **多数据库支持**：支持 MySQL、PostgreSQL、SQL Server、SQLite、DuckDB、ClickHouse、Oracle、MongoDB、Redis 等。
 - **跨平台支持**：在 Windows、macOS 和 Linux 上提供原生体验。
 - **完全开源**：基于 [Apache License 2.0](./LICENSE) 开源，透明且社区驱动。
+
+## AI 特性
+- **AI 智能辅助**：内置 AI 帮助你编写、优化并理解 SQL。
+- **完全隔离的沙盒**：AI 运行在完全隔离的沙盒中，不会破坏操作系统。
+- **可视化 BI 输出**：将查询结果转换为图表、表格和可视化 BI 组件。
+- **专业严格的权限控制**：对 SQL 查询、修改、高危语句和平台操作提供细粒度权限控制，支持允许、询问和拒绝。
 
 ## 数据库
 

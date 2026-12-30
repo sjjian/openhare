@@ -15,7 +15,8 @@ openhare is an AI-powered, cross-platform desktop SQL client with multi-database
 </p>
 
 <p align="center">
-  <img src="./product.png" alt="openhare product screenshot" width="800"/>
+  <img src="./product_ai_chat.png" alt="openhare AI chat screenshot" width="49%"/>
+  <img src="./product_db_session.png" alt="openhare database session screenshot" width="49%"/>
 </p>
 
 <p align="center">
@@ -27,10 +28,15 @@ openhare is an AI-powered, cross-platform desktop SQL client with multi-database
 
 ## Key Features
 - **Lightweight & Native**: Download, install, and run in seconds — no WebView or bundled browser engine. Built with Flutter for a native desktop UI and a lean memory footprint.
-- **AI-Powered Assistance**: Write, optimize, and understand SQL with built-in AI — high-risk statements are flagged and require your confirmation before execution.
 - **Multi-Database Support**: Connect to MySQL, PostgreSQL, SQL Server, SQLite, DuckDB, ClickHouse, Oracle, MongoDB, Redis, and more.
 - **Cross-Platform**: Native experience on Windows, macOS, and Linux.
 - **Fully Open Source**: Licensed under the [Apache License 2.0](./LICENSE) — transparent and community-driven.
+
+## AI Features
+- **AI-Powered Assistance**: Write, optimize, and understand SQL with built-in AI.
+- **Fully Isolated Sandbox**: AI runs in an isolated sandbox and will never harm your operating system.
+- **Visual BI Output**: Turn query results into charts, tables, and visual BI widgets.
+- **Strict Permission Control**: Fine-grained permissions for SQL queries, modifications, high-risk statements, and platform actions — with allow, ask, or deny decisions.
 
 ## Database
 
