@@ -283,6 +283,7 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
       resultId: ResultId(sessionId: session.id, value: queryValue),
       state: SQLExecuteState.init,
       query: trimmed,
+      canKill: session.isConnected && session.conn.supportsKillQuery,
     );
     final publicId = 'q_${state.publicToken}_${state.nextPublicQuerySeq++}';
     state.queries[queryValue] = model;
@@ -324,6 +325,12 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
       if (job.cancelRequested) {
         _markQueryCancelled(state, job);
         return;
+      }
+      final canKill = currentSession.conn.supportsKillQuery;
+      if (canKill != model.canKill) {
+        model = model.copyWith(canKill: canKill);
+        state.queries[job.queryId] = model;
+        state.notify();
       }
       final start = DateTime.now();
       queryResult = await currentSession.conn.query(model.query ?? '', limit: 1000);
@@ -378,7 +385,7 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
     state.queries[job.queryId] = model.copyWith(
       state: SQLExecuteState.cancel,
       executeTime: duration,
-      error: 'Query cancelled.',
+      error: kAIQueryCancelledByUserMessage,
       errorCode: 'cancelled',
     );
     job.complete();
@@ -440,7 +447,11 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
       );
     }
     if (model.state == SQLExecuteState.cancel) {
-      throw const AIDBException('query_cancelled', 'Query was cancelled.');
+      throw const AIDBException(
+        'query_cancelled',
+        kAIQueryCancelledByUserMessage,
+        data: {'cancelledBy': 'user'},
+      );
     }
     if (model.state != SQLExecuteState.done) {
       throw AIDBException('query_not_done', 'Query is not finished yet.', data: {'state': model.state.name});

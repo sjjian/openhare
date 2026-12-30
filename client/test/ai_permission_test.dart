@@ -81,16 +81,23 @@ void main() {
 
   test('SQL and platform defaults can be configured independently', () {
     const policy = AIPermissionPolicyModel();
-    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlQuery),
-        AIPermissionDecision.allow);
-    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlModify),
-        AIPermissionDecision.ask);
-    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlDangerous),
-        AIPermissionDecision.ask);
-    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.platformCreate),
-        AIPermissionDecision.ask);
-    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.platformDelete),
-        AIPermissionDecision.ask);
+    expect(
+      resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlQuery),
+      AIPermissionDecision.allow,
+    );
+    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlModify), AIPermissionDecision.ask);
+    expect(
+      resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlDangerous),
+      AIPermissionDecision.ask,
+    );
+    expect(
+      resolveAIPermission(policy: policy, capability: AIPermissionCapability.platformCreate),
+      AIPermissionDecision.ask,
+    );
+    expect(
+      resolveAIPermission(policy: policy, capability: AIPermissionCapability.platformDelete),
+      AIPermissionDecision.ask,
+    );
 
     final readOnly = withAIPermissionRule(
       policy,
@@ -99,12 +106,18 @@ void main() {
         decision: AIPermissionDecision.deny,
       ),
     );
-    expect(resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.sqlModify),
-        AIPermissionDecision.deny);
-    expect(resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.sqlQuery),
-        AIPermissionDecision.allow);
-    expect(resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.platformCreate),
-        AIPermissionDecision.ask);
+    expect(
+      resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.sqlModify),
+      AIPermissionDecision.deny,
+    );
+    expect(
+      resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.sqlQuery),
+      AIPermissionDecision.allow,
+    );
+    expect(
+      resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.platformCreate),
+      AIPermissionDecision.ask,
+    );
   });
 
   test('permission storage codec writes versioned stable JSON with session limit', () {
@@ -159,17 +172,21 @@ void main() {
 
   test('MCP default policy is read-only and ignores app defaults', () {
     const policy = defaultMcpPermissionPolicy;
-    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlQuery),
-        AIPermissionDecision.allow);
+    expect(
+      resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlQuery),
+      AIPermissionDecision.allow,
+    );
     for (final capability in [
       AIPermissionCapability.sqlModify,
       AIPermissionCapability.sqlDangerous,
       AIPermissionCapability.platformCreate,
       AIPermissionCapability.platformDelete,
     ]) {
-      expect(resolveAIPermission(policy: policy, capability: capability, mode: AIPermissionMode.headless),
-          AIPermissionDecision.deny,
-          reason: capability.name);
+      expect(
+        resolveAIPermission(policy: policy, capability: capability, mode: AIPermissionMode.headless),
+        AIPermissionDecision.deny,
+        reason: capability.name,
+      );
     }
     expect(policy.maxOpenSessions, defaultAIPermissionMaxOpenSessions);
   });
@@ -199,5 +216,7 @@ void main() {
     expect(prompt, contains('run_script'));
     expect(prompt, contains('getQueryResult'));
     expect(prompt, contains('ask'));
+    expect(prompt, contains('query_cancelled'));
+    expect(prompt, contains('user manually cancelled'));
   });
 }

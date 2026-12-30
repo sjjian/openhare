@@ -39,6 +39,9 @@ abstract class AISessionRepo {
   void updateUpdatedAt(AISessionId sessionId, DateTime updatedAt);
 }
 
+/// Message returned to the model when the user cancels a running query.
+const kAIQueryCancelledByUserMessage = 'The user manually cancelled this query.';
+
 /// Error raised by AI DB session operations before crossing into the sandbox API.
 class AIDBException implements Exception {
   const AIDBException(this.code, this.message, {this.data});

@@ -341,7 +341,10 @@ AgentTool buildAgentTool({
           'errorCode': error.code,
           if (error.data != null) 'data': error.data,
         });
-        return AgentToolResult(result: ToolResult.failed(tool.name, data: data));
+        final result = error.code == 'query_cancelled'
+            ? ToolResult.cancelled(tool.name, data: data)
+            : ToolResult.failed(tool.name, data: data);
+        return AgentToolResult(result: result);
       } catch (error) {
         final data = jsonEncode({
           'ok': false,
@@ -1186,7 +1189,8 @@ class QueriesRunTool extends AITool {
   @override
   String get description =>
       'Execute SQL synchronously in a database session. Waits for the query to finish, stores the result in the session and returns {queryId} as an opaque string. '
-      'On SQL failure returns an error. Use queries_list to find query ids and run_script with getQueryResult(queryId) to read rows/columns; pass ids verbatim. '
+      'On SQL failure returns an error. If the user cancels the query, returns errorCode query_cancelled. '
+      'Use queries_list to find query ids and run_script with getQueryResult(queryId) to read rows/columns; pass ids verbatim. '
       'DQL is a query capability; writes/updates modify data and dangerous SQL is destructive.';
 
   @override
@@ -1241,7 +1245,11 @@ class QueriesRunTool extends AITool {
       );
     }
     if (query.state == SQLExecuteState.cancel) {
-      throw const ScriptCallException('query_cancelled', 'Query was cancelled.');
+      throw const ScriptCallException(
+        'query_cancelled',
+        kAIQueryCancelledByUserMessage,
+        data: {'cancelledBy': 'user'},
+      );
     }
     return {'queryId': context.dbSessions.publicQueryId(context.sessionId, queryId)};
   }

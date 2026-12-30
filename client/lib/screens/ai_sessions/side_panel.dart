@@ -346,7 +346,13 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     switch (query.state) {
       case SQLExecuteState.init:
       case SQLExecuteState.executing:
-        return const SqlResultWaitingView();
+        return SqlResultWaitingView(
+          onCancel: query.canKill
+              ? () => ref
+                    .read(aIDBSessionsServiceProvider.notifier)
+                    .cancelQuery(widget.detail.sessionId, query.resultId.value)
+              : null,
+        );
       case SQLExecuteState.error:
         return SqlResultErrorView(message: query.error ?? l10n.ai_error_tool_failed);
       case SQLExecuteState.cancel:
