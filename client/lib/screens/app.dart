@@ -21,7 +21,6 @@ import 'package:client/l10n/app_localizations.dart';
 import 'package:window_manager/window_manager.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
-final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 
 class App extends HookConsumerWidget {
   App({super.key});
@@ -31,44 +30,64 @@ class App extends HookConsumerWidget {
     initialLocation: '/sessions',
     debugLogDiagnostics: true,
     routes: [
-      GoRoute(
-        path: "/sessions",
-        pageBuilder: (context, state) => const NoTransitionPage<void>(child: SessionsPage()),
-      ),
-      GoRoute(
-        path: "/ai",
-        pageBuilder: (context, state) => const NoTransitionPage<void>(child: AISessionsPage()),
-      ),
-      GoRoute(
-        path: '/settings',
-        pageBuilder: (context, state) => const NoTransitionPage<void>(child: SettingsPage()),
-      ),
-      // About 页面
-      GoRoute(
-        path: '/about',
-        pageBuilder: (context, state) => const NoTransitionPage<void>(child: AboutPage()),
-      ),
-      ShellRoute(
-        navigatorKey: _shellNavigatorKey,
-        pageBuilder: (BuildContext context, GoRouterState state, Widget child) {
-          return NoTransitionPage<void>(child: child);
-        },
-        routes: [
-          GoRoute(
-            path: "/instances",
-            redirect: (context, state) {
-              if (lastInstancePage == '/instances/add') {
-                return '/instances/list';
-              }
-              return lastInstancePage;
-            },
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) => navigationShell,
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: "/sessions",
+                pageBuilder: (context, state) => const NoTransitionPage<void>(child: SessionsPage()),
+              ),
+            ],
           ),
-          GoRoute(
-            path: '/instances/list',
-            pageBuilder: (context, state) {
-              lastInstancePage = '/instances/list';
-              return const NoTransitionPage<void>(child: InstancesPage());
-            },
+          StatefulShellBranch(
+            preload: true,
+            routes: [
+              GoRoute(
+                path: "/ai",
+                pageBuilder: (context, state) => const NoTransitionPage<void>(child: AISessionsPage()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: "/instances",
+                redirect: (context, state) {
+                  if (lastInstancePage == '/instances/add') {
+                    return '/instances/list';
+                  }
+                  return lastInstancePage;
+                },
+                routes: [
+                  GoRoute(
+                    path: 'list',
+                    pageBuilder: (context, state) {
+                      lastInstancePage = '/instances/list';
+                      return const NoTransitionPage<void>(child: InstancesPage());
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                pageBuilder: (context, state) => const NoTransitionPage<void>(child: SettingsPage()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              // About 页面
+              GoRoute(
+                path: '/about',
+                pageBuilder: (context, state) => const NoTransitionPage<void>(child: AboutPage()),
+              ),
+            ],
           ),
         ],
       ),

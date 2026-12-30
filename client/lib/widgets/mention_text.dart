@@ -560,6 +560,69 @@ class MentionTextController extends TextEditingController {
 // Keep old name for backward compatibility
 typedef MentionTextEditingController = MentionTextController;
 
+/// 只读展示 mention 文本，避免为历史消息创建 TextEditingController/TextField。
+class MentionText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+
+  const MentionText(this.text, {super.key, this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final segments = MentionSegmentSerializer.decode(text);
+    if (segments.isEmpty) return const SizedBox.shrink();
+    final baseStyle = style ?? const TextStyle();
+    final scheme = Theme.of(context).colorScheme;
+    final fontSize = baseStyle.fontSize ?? 14;
+    final heightFactor = baseStyle.height ?? 1.0;
+    final tokenHeight = fontSize * heightFactor;
+    final children = <InlineSpan>[];
+    for (final segment in segments) {
+      switch (segment) {
+        case TextSegment(:final value):
+          if (value.isNotEmpty) {
+            children.add(TextSpan(text: value, style: baseStyle));
+          }
+        case MentionSegment(:final label):
+          children.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer, // mention text 提示窗口选中项背景色
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: SizedBox(
+                    height: tokenHeight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        HugeIcon(
+                          icon: HugeIcons.strokeRoundedDatabase,
+                          size: fontSize,
+                          color: scheme.onSurface,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          label,
+                          style: baseStyle.copyWith(color: scheme.onSurface, height: heightFactor),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+      }
+    }
+    return Text.rich(TextSpan(children: children));
+  }
+}
+
 class MentionTextField extends StatefulWidget {
   final MentionTextController controller;
   final InputDecoration? decoration;

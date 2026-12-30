@@ -17,6 +17,8 @@ import 'package:re_highlight/styles/atom-one-light.dart';
 /// Tool-specific structure lives in `toolResult.data` JSON and is rendered
 /// here without any typed result models.
 final Highlight _toolJsHighlighter = Highlight()..registerLanguage('javascript', langJavascript);
+final Map<(String, Brightness, TextStyle?), TextSpan> _toolJsHighlightCache = {};
+const int _toolJsHighlightCacheLimit = 32;
 
 class ToolCallWidget extends StatefulWidget {
   final AgentToolMessage message;
@@ -31,6 +33,10 @@ class ToolCallWidget extends StatefulWidget {
 class _ToolCallWidgetState extends State<ToolCallWidget> {
   bool _expanded = false;
   bool _showInput = false;
+  AgentToolMessage? _decodedDataMessage;
+  Map<String, Object?>? _decodedDataCache;
+  LlmToolCall? _decodedArgumentsCall;
+  Map<String, Object?>? _decodedArgumentsCache;
 
   AgentToolMessage get message => widget.message;
 
@@ -40,26 +46,45 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
       message.toolResult?.status ?? (message.isError ? ToolResultStatus.failed : ToolResultStatus.ok);
 
   Map<String, Object?> _decodeData() {
+    if (identical(_decodedDataMessage, message) && _decodedDataCache != null) {
+      return _decodedDataCache!;
+    }
     final raw = message.toolResult?.data ?? '{}';
+    Map<String, Object?> decoded = {'raw': raw};
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) return {for (final entry in decoded.entries) '${entry.key}': entry.value};
+      final value = jsonDecode(raw);
+      if (value is Map) decoded = {for (final entry in value.entries) '${entry.key}': entry.value};
     } on FormatException {
       // Show the raw payload below instead of failing the message row.
     }
-    return {'raw': raw};
+    _decodedDataMessage = message;
+    _decodedDataCache = decoded;
+    return decoded;
   }
 
   Map<String, Object?> _decodeArguments() {
-    final raw = widget.toolCall?.arguments;
-    if (raw == null || raw.trim().isEmpty) return const {};
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) return {for (final entry in decoded.entries) '${entry.key}': entry.value};
-      return {'value': decoded};
-    } on FormatException {
-      return {'raw': raw};
+    final call = widget.toolCall;
+    if (identical(_decodedArgumentsCall, call) && _decodedArgumentsCache != null) {
+      return _decodedArgumentsCache!;
     }
+    final raw = call?.arguments;
+    Map<String, Object?> decoded = const {};
+    if (raw != null && raw.trim().isNotEmpty) {
+      decoded = {'raw': raw};
+      try {
+        final value = jsonDecode(raw);
+        if (value is Map) {
+          decoded = {for (final entry in value.entries) '${entry.key}': entry.value};
+        } else {
+          decoded = {'value': value};
+        }
+      } on FormatException {
+        // Keep raw fallback.
+      }
+    }
+    _decodedArgumentsCall = call;
+    _decodedArgumentsCache = decoded;
+    return decoded;
   }
 
   String _text(Map<String, Object?> data, String key) {
@@ -140,6 +165,12 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
     required Highlight highlighter,
     required String language,
   }) {
+    final key = (text, brightness, baseStyle);
+    final cached = _toolJsHighlightCache.remove(key);
+    if (cached != null) {
+      _toolJsHighlightCache[key] = cached;
+      return cached;
+    }
     final result = highlighter.highlight(code: text, language: language);
     final renderer = TextSpanRenderer(
       baseStyle,
@@ -147,8 +178,14 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
     );
     result.render(renderer);
     final span = renderer.span;
-    if (span == null) return TextSpan(text: text, style: baseStyle);
-    return TextSpan(style: baseStyle, children: [span]);
+    final highlighted = span == null
+        ? TextSpan(text: text, style: baseStyle)
+        : TextSpan(style: baseStyle, children: [span]);
+    _toolJsHighlightCache[key] = highlighted;
+    if (_toolJsHighlightCache.length > _toolJsHighlightCacheLimit) {
+      _toolJsHighlightCache.remove(_toolJsHighlightCache.keys.first);
+    }
+    return highlighted;
   }
 
   String _encodeJsonValue(Object? value) {
@@ -345,7 +382,6 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final data = _decodeData();
     return Padding(
       padding: const EdgeInsets.only(bottom: kSpacingSmall),
       child: Column(
@@ -353,7 +389,7 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Align(alignment: Alignment.centerLeft, child: _buildCollapsedRow(context)),
-          if (_expanded) _buildDetailPanel(context, data),
+          if (_expanded) _buildDetailPanel(context, _decodeData()),
         ],
       ),
     );

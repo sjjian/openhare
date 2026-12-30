@@ -147,7 +147,23 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
     if (oldWidget.detail.sessionId != widget.detail.sessionId) {
       _detachSession();
       _attachSession(widget.detail.sessionId);
+      return;
     }
+    if (_hasChatContentChanged(oldWidget.detail, widget.detail)) {
+      _scrollController.onContentChanged();
+    }
+  }
+
+  bool _hasChatContentChanged(AISessionDetailModel oldDetail, AISessionDetailModel newDetail) {
+    if (oldDetail.agent.busy != newDetail.agent.busy ||
+        oldDetail.agent.hasInteraction != newDetail.agent.hasInteraction) {
+      return true;
+    }
+    final oldMessages = oldDetail.messages;
+    final newMessages = newDetail.messages;
+    if (oldMessages.length != newMessages.length) return true;
+    if (newMessages.isEmpty) return false;
+    return !identical(oldMessages.last, newMessages.last);
   }
 
   void _attachSession(AISessionId sessionId) {
@@ -305,6 +321,8 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
     ];
     final message = AgentUserMessage(text: text, images: pendingImages);
     _inputController.clearDraft();
+    // 发送时立即回到底部并恢复自动滚动，后续流式输出继续吸底。
+    _scrollController.goToBottom();
     await ref
         .read(aIAgentServiceProvider.notifier)
         .chat(
@@ -313,7 +331,6 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
           message: message,
           mentionedInstanceNames: names,
         );
-    _scrollController.goToBottom();
   }
 
   Widget _buildMessage(

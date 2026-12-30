@@ -1,10 +1,33 @@
 import 'package:sql_editor/sql_editor.dart';
+import 'package:sql_parser/parser.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:client/l10n/app_localizations.dart';
+
+final Map<(DialectType, String, TextStyle?), TextSpan> _sqlHighlightCache = {};
+const int _sqlHighlightCacheLimit = 64;
+
+TextSpan _cachedSqlHighlightSpan(
+  DialectType dialect,
+  String text, {
+  TextStyle? style,
+}) {
+  final key = (dialect, text, style);
+  final cached = _sqlHighlightCache.remove(key);
+  if (cached != null) {
+    _sqlHighlightCache[key] = cached;
+    return cached;
+  }
+  final span = getSQLHighlightTextSpan(dialect, text, defalutStyle: style);
+  _sqlHighlightCache[key] = span;
+  if (_sqlHighlightCache.length > _sqlHighlightCacheLimit) {
+    _sqlHighlightCache.remove(_sqlHighlightCache.keys.first);
+  }
+  return span;
+}
 
 class SqlChatField extends StatefulWidget {
   final String codes;
@@ -54,12 +77,10 @@ class _SqlChatFieldState extends State<SqlChatField> {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SelectableText.rich(
-          getSQLHighlightTextSpan(
+          _cachedSqlHighlightSpan(
             widget.dbType.dialectType,
             widget.codes,
-            defalutStyle: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
           ),
         ),
       ),
