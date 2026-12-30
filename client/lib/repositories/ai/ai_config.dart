@@ -34,7 +34,7 @@ class LLMApiSettingStorage {
     required this.modelName,
     this.provider = 'custom',
     this.vision = false,
-    this.contextWindow = 128000,
+    this.contextWindow = 256000,
     DateTime? createdAt,
     DateTime? lastChatUsedAt,
   }) : createdAt = createdAt ?? DateTime.now(),

@@ -149,4 +149,114 @@ void main() {
     expect((messages[1] as Map)['tool_calls'], isA<List>());
     expect((messages[2] as Map)['tool_call_id'], 'c1');
   });
+  test('fetches and sorts model ids from /models', () async {
+    late http.Request captured;
+    final client = MockClient((request) async {
+      captured = request;
+      return http.Response(
+        jsonEncode({
+          'object': 'list',
+          'data': [
+            {'id': 'z-model', 'object': 'model'},
+            {'id': 'a-model', 'object': 'model'},
+            {'id': 'a-model', 'object': 'model'},
+            {'id': '  '},
+            {'object': 'model'},
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    final provider = OpenAiCompatibleProvider(
+      apiKey: 'secret',
+      baseUrl: 'https://example.test/v1',
+      client: client,
+    );
+    final models = await provider.fetchModels();
+    expect(models, ['a-model', 'z-model']);
+    expect(captured.url.toString(), 'https://example.test/v1/models');
+    expect(captured.headers['authorization'], 'Bearer secret');
+  });
+
+  test('fetches models when base url already ends with /models', () async {
+    late Uri requested;
+    final client = MockClient((request) async {
+      requested = request.url;
+      return http.Response(
+        jsonEncode({
+          'data': [
+            {'id': 'm1'},
+          ],
+        }),
+        200,
+      );
+    });
+    final provider = OpenAiCompatibleProvider(
+      apiKey: '',
+      baseUrl: 'https://example.test/v1/models',
+      client: client,
+    );
+    expect(await provider.fetchModels(), ['m1']);
+    expect(requested.toString(), 'https://example.test/v1/models');
+  });
+
+  test('fetchModels reports HTTP and malformed responses', () async {
+    final failing = OpenAiCompatibleProvider(
+      apiKey: 'secret',
+      baseUrl: 'https://example.test/v1',
+      client: MockClient((_) async => http.Response('denied', 401)),
+    );
+    await expectLater(failing.fetchModels(), throwsA(isA<LlmException>()));
+    final malformed = OpenAiCompatibleProvider(
+      apiKey: 'secret',
+      baseUrl: 'https://example.test/v1',
+      client: MockClient((_) async => http.Response('not json', 200)),
+    );
+    await expectLater(malformed.fetchModels(), throwsA(isA<LlmException>()));
+    final missingList = OpenAiCompatibleProvider(
+      apiKey: 'secret',
+      baseUrl: 'https://example.test/v1',
+      client: MockClient((_) async => http.Response('{}', 200)),
+    );
+    await expectLater(missingList.fetchModels(), throwsA(isA<LlmException>()));
+  });
+  test('OpenCode Go base URL resolves its models endpoint, session header and filters non-chat entries', () async {
+    late Uri requested;
+    late Map<String, String> requestedHeaders;
+    final client = MockClient((request) async {
+      requested = request.url;
+      requestedHeaders = request.headers;
+      return http.Response(
+        jsonEncode({
+          'data': [
+            {
+              'id': 'chat-model',
+              'type': 'chat',
+              'api': {
+                'chat-completions': {'base_url': 'https://opencode.ai/inference/go/openai/v1'},
+              },
+            },
+            {
+              'id': 'messages-only',
+              'type': 'chat',
+              'api': {
+                'messages': {'base_url': 'https://opencode.ai/inference/go/anthropic/v1'},
+              },
+            },
+            {'id': 'embed-model', 'type': 'embedding'},
+          ],
+        }),
+        200,
+      );
+    });
+    final provider = OpenAiCompatibleProvider(
+      apiKey: 'key',
+      baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+      client: client,
+    );
+    expect(await provider.fetchModels(), ['chat-model']);
+    expect(requested.toString(), 'https://opencode.ai/inference/go/v1/models');
+    expect(requestedHeaders['x-opencode-session'], startsWith('ses_'));
+  });
 }

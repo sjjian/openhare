@@ -21,11 +21,28 @@ class OpenAiCompatibleProvider extends LlmProvider {
     this.name = 'openai',
     this.vision = false,
     this.contextWindowTokens = LlmUsage.contextWindowTokens,
-    this.headers = const {},
+    Map<String, String> headers = const {},
     this.readImage,
     http.Client? client,
-  }) : _client = client ?? http.Client(),
+  }) : headers = _resolveHeaders(baseUrl, headers),
+       _client = client ?? http.Client(),
        _ownsClient = client == null;
+
+  static const String _openCodeGoBasePrefix = 'https://opencode.ai/inference/go/openai';
+  static const String _openCodeGoModelsUrl = 'https://opencode.ai/inference/go/v1/models';
+  static int _openCodeSessionCounter = 0;
+
+  static bool _isOpenCodeGoBaseUrl(String baseUrl) {
+    return baseUrl.trim().toLowerCase().startsWith(_openCodeGoBasePrefix);
+  }
+
+  static Map<String, String> _resolveHeaders(String baseUrl, Map<String, String> headers) {
+    if (!_isOpenCodeGoBaseUrl(baseUrl) || headers.containsKey('x-opencode-session')) {
+      return headers;
+    }
+    final value = 'ses_${DateTime.now().microsecondsSinceEpoch}_${_openCodeSessionCounter++}';
+    return {...headers, 'x-opencode-session': value};
+  }
 
   @override
   final String name;
@@ -108,18 +125,67 @@ class OpenAiCompatibleProvider extends LlmProvider {
     yield* _readJson(raw);
   }
 
-  /// A read-only check that the endpoint accepts this key.
-  Future<void> probe() async {
-    final uri = _endpoint('models');
+  /// Requests the model ids advertised by the endpoint's `/models` route.
+  Uri _modelsUri() {
+    if (_isOpenCodeGoBaseUrl(baseUrl)) {
+      return Uri.parse(_openCodeGoModelsUrl);
+    }
+    return _endpoint('models');
+  }
+
+  Future<List<String>> fetchModels() async {
+    final uri = _modelsUri();
     http.Response response;
     try {
-      response = await _client.get(uri, headers: {'authorization': 'Bearer $apiKey', ...headers});
+      response = await _client.get(
+        uri,
+        headers: {
+          if (apiKey.trim().isNotEmpty) 'authorization': 'Bearer ${apiKey.trim()}',
+          ...headers,
+        },
+      );
     } catch (error) {
       throw LlmException('Could not reach the model: $error');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw LlmException('The model returned HTTP ${response.statusCode}: ${_brief(response.body)}');
     }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      throw const LlmException('The model returned a response that was not JSON');
+    }
+    if (decoded is! Map) {
+      throw const LlmException('The model returned a malformed model list');
+    }
+    final data = decoded['data'];
+    if (data is! List) {
+      throw const LlmException('The model returned no model list');
+    }
+    final ids = <String>{};
+    for (final item in data) {
+      if (item is! Map) continue;
+      final api = item['api'];
+      if (api is Map && !api.containsKey('chat-completions')) {
+        continue;
+      }
+      final type = item['type'];
+      if (type is String &&
+          const {'embedding', 'image', 'audio', 'video', 'decision', 'moderation', 'rerank'}.contains(type)) {
+        continue;
+      }
+      final id = item['id'];
+      if (id is String && id.trim().isNotEmpty) {
+        ids.add(id.trim());
+      }
+    }
+    return ids.toList()..sort();
+  }
+
+  /// A read-only check that the endpoint accepts this key.
+  Future<void> probe() async {
+    await fetchModels();
   }
 
   Stream<LlmEvent> _readSse(http.StreamedResponse response) async* {

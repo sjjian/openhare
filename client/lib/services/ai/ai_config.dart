@@ -47,38 +47,70 @@ class LLMAgentService extends _$LLMAgentService {
     ref.invalidateSelf();
   }
 
-  Future<void> ping(LLMAgentId id) async {
+  static const Duration _testTimeout = Duration(seconds: 20);
+  static const Duration _fetchModelsTimeout = Duration(seconds: 20);
+
+  /// Fetches model ids from an unsaved OpenAI-compatible endpoint.
+  /// This does not read or write any LLM agent storage.
+  Future<List<String>> fetchModels({
+    required String baseUrl,
+    required String apiKey,
+  }) async {
+    final provider = OpenAiCompatibleProvider(
+      apiKey: apiKey.trim(),
+      baseUrl: baseUrl.trim(),
+      model: '',
+    );
     try {
-      final model = ref.read(lLMAgentRepoProvider).getLLMAgentById(id);
-      if (model == null) {
-        return;
+      return await provider.fetchModels().timeout(_fetchModelsTimeout);
+    } finally {
+      provider.dispose();
+    }
+  }
+
+  /// Tests an unsaved LLM configuration without persisting it.
+  Future<LLMAgentStatusModel> testSetting(LLMAgentSettingModel setting) async {
+    final provider = createLLMProvider(setting);
+    try {
+      final result = await provider
+          .completeOnce(LlmRequest(messages: [const LlmMessage.user(testTemplate)]))
+          .timeout(_testTimeout);
+      if (result.text.trim().isEmpty) {
+        return const LLMAgentStatusModel(
+          state: LLMAgentState.unavailable,
+          error: 'api has return 0 tokens',
+        );
       }
-      final repo = ref.read(lLMAgentRepoProvider);
+      return const LLMAgentStatusModel(state: LLMAgentState.available);
+    } catch (e) {
+      return LLMAgentStatusModel(
+        state: LLMAgentState.unavailable,
+        error: e.toString(),
+      );
+    } finally {
+      provider.dispose();
+    }
+  }
+
+  Future<void> ping(LLMAgentId id) async {
+    final repo = ref.read(lLMAgentRepoProvider);
+    final model = repo.getLLMAgentById(id);
+    if (model == null) {
+      return;
+    }
+    try {
       repo.updateStatus(id, const LLMAgentStatusModel(state: LLMAgentState.testing));
       ref.invalidateSelf();
-      final provider = createLLMProvider(model.setting);
-      final result = await provider.completeOnce(
-        LlmRequest(messages: [const LlmMessage.user(testTemplate)]),
-      );
-      provider.dispose();
-
-      final available = result.text.isNotEmpty;
+      final status = await testSetting(model.setting);
+      repo.updateStatus(id, status);
+    } catch (e) {
       repo.updateStatus(
         id,
-        available
-            ? const LLMAgentStatusModel(state: LLMAgentState.available)
-            : const LLMAgentStatusModel(state: LLMAgentState.unavailable, error: 'api has return 0 tokens'),
+        LLMAgentStatusModel(
+          state: LLMAgentState.unavailable,
+          error: e.toString(),
+        ),
       );
-    } catch (e) {
-      ref
-          .read(lLMAgentRepoProvider)
-          .updateStatus(
-            id,
-            LLMAgentStatusModel(
-              state: LLMAgentState.unavailable,
-              error: e.toString(),
-            ),
-          );
     } finally {
       ref.invalidateSelf();
     }
@@ -159,7 +191,7 @@ class LLMAgentService extends _$LLMAgentService {
 /// Builds the OpenAI-compatible provider for one configured LLM agent.
 OpenAiCompatibleProvider createLLMProvider(LLMAgentSettingModel setting) {
   final baseUrl = setting.baseUrl.trim().isEmpty ? setting.provider.defaultBaseUrl : setting.baseUrl.trim();
-  final modelName = setting.modelName.trim().isEmpty ? setting.provider.defaultModel : setting.modelName.trim();
+  final modelName = setting.modelName.trim();
   return OpenAiCompatibleProvider(
     apiKey: setting.apiKey.trim(),
     baseUrl: baseUrl,

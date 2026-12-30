@@ -6,10 +6,36 @@ import 'package:flutter/material.dart';
 /// 与 [OverlayMenuLayer] 水平/底边留白一致。
 const double _kOverlayMenuScreenEdgePad = 8.0;
 
+typedef OverlayMenuItemBuilder = OverlayMenuItem Function(BuildContext context, int index);
+
+/// 外部控制 [OverlayMenu] 展开/收起，用于输入框 + 下拉候选这类组合交互。
+class OverlayMenuController {
+  _OverlayMenuState? _state;
+
+  bool get isShowing => _state?._showingMenu ?? false;
+
+  void show() => _state?._showMenu();
+  void hide() => _state?._hideMenu();
+  void toggle() => _state?._toggleMenu();
+
+  void _attach(_OverlayMenuState state) {
+    _state = state;
+  }
+
+  void _detach(_OverlayMenuState state) {
+    if (identical(_state, state)) {
+      _state = null;
+    }
+  }
+}
+
 class OverlayMenu extends StatefulWidget {
   final double maxHeight;
   final double maxWidth;
   final List<OverlayMenuItem> tabs;
+  final int? itemCount;
+  final OverlayMenuItemBuilder? itemBuilder;
+  final double? itemExtent;
   final OverlayMenuHeader? header;
   final OverlayMenuFooter? footer;
   final Widget child;
@@ -26,11 +52,23 @@ class OverlayMenu extends StatefulWidget {
   /// 把弹出菜单对齐到比 [child] 更大一圈的矩形时常用（例如与带 [InputDecoration.contentPadding] 的输入框外框对齐）。
   final EdgeInsetsGeometry alignmentInset;
 
+  /// 让弹出菜单宽度与目标 [child] 完全一致。
+  final bool matchTargetWidth;
+
+  /// 是否点击 [child] 自动展开/收起菜单。输入框组合场景可关闭后通过 [controller] 控制。
+  final bool openOnTap;
+
+  /// 可选外部控制器。
+  final OverlayMenuController? controller;
+
   const OverlayMenu({
     super.key,
     this.maxHeight = 400,
     this.maxWidth = 220,
-    required this.tabs,
+    this.tabs = const [],
+    this.itemCount,
+    this.itemBuilder,
+    this.itemExtent,
     required this.child,
     this.header,
     this.footer,
@@ -38,7 +76,11 @@ class OverlayMenu extends StatefulWidget {
     this.spacing = 0,
     this.closeOnSelectItem = true,
     this.alignmentInset = EdgeInsets.zero,
-  });
+    this.matchTargetWidth = false,
+    this.openOnTap = true,
+    this.controller,
+  }) : assert(itemBuilder == null || itemCount != null),
+       assert(itemBuilder == null || itemExtent != null);
 
   @override
   State<OverlayMenu> createState() => _OverlayMenuState();
@@ -48,37 +90,67 @@ class _OverlayMenuState extends State<OverlayMenu> {
   bool _showingMenu = false;
   Offset? _childPosition;
   Size? _childSize;
+  BuildContext? _targetContext;
 
   final LayerLink _layerLink = LayerLink();
   final OverlayPortalController _portalController = OverlayPortalController();
 
-  void _toggleMenu(BuildContext context) {
-    if (_showingMenu) {
-      setState(() {
-        _showingMenu = false;
-      });
-      _portalController.hide();
-    } else {
-      // 这里需要获取宿主widget的全局位置和大小
-      final RenderBox? child = context.findRenderObject() as RenderBox?;
-      if (child != null) {
-        final Offset position = child.localToGlobal(Offset.zero);
-        final Size size = child.size;
-        setState(() {
-          _childPosition = position;
-          _childSize = size;
-          _showingMenu = true;
-        });
-        _portalController.show();
-      }
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?._attach(this);
+  }
+
+  @override
+  void didUpdateWidget(covariant OverlayMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller?._detach(this);
+      widget.controller?._attach(this);
     }
   }
 
-  void _dismissFromBarrier() {
+  @override
+  void dispose() {
+    widget.controller?._detach(this);
+    super.dispose();
+  }
+
+  void _showMenu() {
+    if (!mounted || _showingMenu) return;
+    final context = _targetContext;
+    if (context == null) return;
+    // 这里需要获取宿主widget的全局位置和大小
+    final RenderBox? child = context.findRenderObject() as RenderBox?;
+    if (child == null || !child.hasSize) return;
+    final Offset position = child.localToGlobal(Offset.zero);
+    final Size size = child.size;
+    setState(() {
+      _childPosition = position;
+      _childSize = size;
+      _showingMenu = true;
+    });
+    _portalController.show();
+  }
+
+  void _hideMenu() {
+    if (!mounted || !_showingMenu) return;
     setState(() {
       _showingMenu = false;
     });
     _portalController.hide();
+  }
+
+  void _toggleMenu() {
+    if (_showingMenu) {
+      _hideMenu();
+    } else {
+      _showMenu();
+    }
+  }
+
+  void _dismissFromBarrier() {
+    _hideMenu();
   }
 
   @override
@@ -88,10 +160,16 @@ class _OverlayMenuState extends State<OverlayMenu> {
       child: Stack(
         children: [
           Builder(
-            builder: (iconContext) => GestureDetector(
-              onTap: () => _toggleMenu(iconContext),
-              child: widget.child,
-            ),
+            builder: (targetContext) {
+              _targetContext = targetContext;
+              if (!widget.openOnTap) {
+                return widget.child;
+              }
+              return GestureDetector(
+                onTap: _toggleMenu,
+                child: widget.child,
+              );
+            },
           ),
           OverlayPortal(
             controller: _portalController,
@@ -104,11 +182,15 @@ class _OverlayMenuState extends State<OverlayMenu> {
                 maxHeight: widget.maxHeight,
                 maxWidth: widget.maxWidth,
                 tabs: widget.tabs,
+                itemCount: widget.itemCount,
+                itemBuilder: widget.itemBuilder,
+                itemExtent: widget.itemExtent,
                 header: widget.header,
                 footer: widget.footer,
                 isAbove: widget.isAbove,
                 spacing: widget.spacing,
                 alignmentInset: widget.alignmentInset,
+                matchTargetWidth: widget.matchTargetWidth,
                 closeOnSelectItem: widget.closeOnSelectItem,
                 onDismissBarrier: _dismissFromBarrier,
               );
@@ -127,12 +209,16 @@ class OverlayMenuLayer extends StatelessWidget {
   final double maxHeight;
   final double maxWidth;
   final List<OverlayMenuItem> tabs;
+  final int? itemCount;
+  final OverlayMenuItemBuilder? itemBuilder;
+  final double? itemExtent;
   final OverlayMenuHeader? header;
   final OverlayMenuFooter? footer;
 
   final bool? isAbove;
   final double spacing;
   final EdgeInsetsGeometry alignmentInset;
+  final bool matchTargetWidth;
   final bool closeOnSelectItem;
   final VoidCallback onDismissBarrier;
 
@@ -142,15 +228,20 @@ class OverlayMenuLayer extends StatelessWidget {
     this.targetSize = Size.zero,
     this.maxHeight = 400,
     this.maxWidth = 220,
-    required this.tabs,
+    this.tabs = const [],
+    this.itemCount,
+    this.itemBuilder,
+    this.itemExtent,
     this.header,
     this.footer,
     this.isAbove,
     this.spacing = 0,
     this.alignmentInset = EdgeInsets.zero,
+    this.matchTargetWidth = false,
     this.closeOnSelectItem = true,
     required this.onDismissBarrier,
-  });
+  }) : assert(itemBuilder == null || itemCount != null),
+       assert(itemBuilder == null || itemExtent != null);
 
   static bool _prefersOpenAbove(
     BuildContext context, {
@@ -175,8 +266,12 @@ class OverlayMenuLayer extends StatelessWidget {
     if (header != null) {
       menuHeight += header!.height;
     }
-    for (int i = 0; i < tabs.length; i++) {
-      menuHeight += tabs[i].height;
+    if (itemBuilder != null) {
+      menuHeight += itemCount! * itemExtent!;
+    } else {
+      for (int i = 0; i < tabs.length; i++) {
+        menuHeight += tabs[i].height;
+      }
     }
     if (footer != null) {
       menuHeight += footer!.height;
@@ -204,7 +299,10 @@ class OverlayMenuLayer extends StatelessWidget {
 
     double? menuFixedWidth;
     var menuWidth = maxWidth;
-    if (outset.horizontal > 0 && childSize.width > 0) {
+    if (matchTargetWidth && childSize.width > 0) {
+      menuFixedWidth = childSize.width + outset.horizontal;
+      menuWidth = menuFixedWidth;
+    } else if (outset.horizontal > 0 && childSize.width > 0) {
       menuFixedWidth = childSize.width + outset.left + outset.right;
       menuWidth = menuFixedWidth;
     }
@@ -224,6 +322,32 @@ class OverlayMenuLayer extends StatelessWidget {
     }
 
     final onAfterItemTap = closeOnSelectItem ? onDismissBarrier : null;
+    Widget buildRow(OverlayMenuItem item) {
+      if (item.onTabSelected == null) {
+        return item;
+      }
+      return InkWell(
+        onTap: () {
+          item.onTabSelected?.call();
+          onAfterItemTap?.call();
+        },
+        child: item,
+      );
+    }
+
+    final Widget list = itemBuilder != null
+        ? ListView.builder(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            itemExtent: itemExtent,
+            itemCount: itemCount,
+            itemBuilder: (context, index) => buildRow(itemBuilder!(context, index)),
+          )
+        : ListView(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            children: [for (int i = 0; i < tabs.length; i++) buildRow(tabs[i])],
+          );
     final menuPanel = Container(
       constraints: BoxConstraints(
         maxWidth: menuFixedWidth ?? maxWidth,
@@ -244,24 +368,7 @@ class OverlayMenuLayer extends StatelessWidget {
         // 上面 Container 设置的圆角没作用，被下面的 widget 覆盖了
         children: [
           if (header != null) header!,
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              children: [
-                for (int i = 0; i < tabs.length; i++)
-                  tabs[i].onTabSelected != null
-                      ? InkWell(
-                          onTap: () {
-                            tabs[i].onTabSelected?.call();
-                            onAfterItemTap?.call();
-                          },
-                          child: tabs[i],
-                        )
-                      : tabs[i],
-              ],
-            ),
-          ),
+          Expanded(child: list),
           if (footer != null) footer!,
         ],
       ),

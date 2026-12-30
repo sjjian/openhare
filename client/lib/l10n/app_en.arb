@@ -15,6 +15,58 @@
   "@llm_api_only_openai_compatible": {
     "description": "LLM API support notice"
   },
+  "llm_name": "Name",
+  "@llm_name": {
+    "description": "LLM setting name field"
+  },
+  "llm_provider": "Provider",
+  "@llm_provider": {
+    "description": "LLM provider field"
+  },
+  "llm_base_url": "Base URL",
+  "@llm_base_url": {
+    "description": "LLM base URL field"
+  },
+  "llm_api_key": "API Key",
+  "@llm_api_key": {
+    "description": "LLM API key field"
+  },
+  "llm_model": "Model",
+  "@llm_model": {
+    "description": "LLM model field"
+  },
+  "llm_select_model": "Select model",
+  "@llm_select_model": {
+    "description": "Open the fetched model list"
+  },
+  "llm_model_fetch_failed": "Failed to fetch models. Enter a model ID manually.",
+  "@llm_model_fetch_failed": {
+    "description": "Model list fetch failure hint"
+  },
+  "llm_context_window": "Context window",
+  "@llm_context_window": {
+    "description": "Context window field label"
+  },
+  "llm_context_window_helper": "K (1-1000, default 256)",
+  "@llm_context_window_helper": {
+    "description": "Context window helper text"
+  },
+  "llm_context_window_invalid": "Enter a number between 1 and 1000",
+  "@llm_context_window_invalid": {
+    "description": "Context window validation error"
+  },
+  "llm_vision_support": "Supports image input",
+  "@llm_vision_support": {
+    "description": "Vision capability switch label"
+  },
+  "llm_test_connection": "Test connection",
+  "@llm_test_connection": {
+    "description": "Test connection button"
+  },
+  "llm_testing_connection": "Testing...",
+  "@llm_testing_connection": {
+    "description": "Testing connection button label"
+  },
   "update": "Update",
   "@update": {
     "description": "Update"

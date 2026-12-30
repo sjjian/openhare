@@ -54,7 +54,7 @@ extension LLMProviderPresetInfo on LLMProviderPreset {
     LLMProviderPreset.deepseek => 'DeepSeek',
     LLMProviderPreset.openrouter => 'OpenRouter',
     LLMProviderPreset.ollama => 'Ollama',
-    LLMProviderPreset.opencode => 'Opencode',
+    LLMProviderPreset.opencode => 'OpenCode Go',
   };
 
   String get defaultBaseUrl => switch (this) {
@@ -62,28 +62,7 @@ extension LLMProviderPresetInfo on LLMProviderPreset {
     LLMProviderPreset.deepseek => 'https://api.deepseek.com/v1',
     LLMProviderPreset.openrouter => 'https://openrouter.ai/api/v1',
     LLMProviderPreset.ollama => 'http://localhost:11434/v1',
-    LLMProviderPreset.opencode => 'https://opencode.ai/zen/v1',
-  };
-
-  String get defaultModel => switch (this) {
-    LLMProviderPreset.custom => 'gpt-4o-mini',
-    LLMProviderPreset.deepseek => 'deepseek-chat',
-    LLMProviderPreset.openrouter => 'openai/gpt-4o-mini',
-    LLMProviderPreset.ollama => 'llama3.1',
-    LLMProviderPreset.opencode => 'kimi-k2',
-  };
-
-  List<String> get suggestedModels => switch (this) {
-    LLMProviderPreset.custom => const [],
-    LLMProviderPreset.deepseek => const ['deepseek-chat', 'deepseek-reasoner'],
-    LLMProviderPreset.openrouter => const [
-      'openai/gpt-4o-mini',
-      'anthropic/claude-sonnet-4',
-      'google/gemini-2.5-flash',
-      'deepseek/deepseek-chat',
-    ],
-    LLMProviderPreset.ollama => const ['llama3.1', 'qwen2.5-coder', 'deepseek-r1'],
-    LLMProviderPreset.opencode => const ['kimi-k2', 'qwen3-coder', 'grok-code'],
+    LLMProviderPreset.opencode => 'https://opencode.ai/inference/go/openai/v1',
   };
 }
 
@@ -103,7 +82,7 @@ abstract class LLMAgentSettingModel with _$LLMAgentSettingModel {
     required String modelName,
     @Default(LLMProviderPreset.custom) LLMProviderPreset provider,
     @Default(false) bool vision,
-    @Default(128000) int contextWindow,
+    @Default(256000) int contextWindow,
   }) = _LLMAgentSettingModel;
 }
 

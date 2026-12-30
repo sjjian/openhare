@@ -165,6 +165,12 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
     this.hintText,
     this.maxLength,
     this.maxLines = 1,
+    this.keyboardType,
+    this.onChanged,
+    this.onTap,
+    this.suffixText,
+    this.helperText,
+    this.helperStyle,
   });
 
   final String label;
@@ -179,6 +185,12 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
   final String? hintText;
   final int? maxLength;
   final int maxLines;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onTap;
+  final String? suffixText;
+  final String? helperText;
+  final TextStyle? helperStyle;
 
   Widget? buildSuffix(BuildContext context) => suffixIcon ?? suffixIconBuilder?.call(context);
 
@@ -187,8 +199,10 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
     BuildContext context, {
     EdgeInsetsGeometry? contentPadding,
     String? helperText,
+    TextStyle? helperStyle,
     String? hintText,
     Widget? suffixIcon,
+    String? suffixText,
   }) {
     final cs = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(4);
@@ -212,7 +226,9 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
       hintText: hintText,
       contentPadding: contentPadding,
       helperText: helperText,
+      helperStyle: helperStyle,
       suffixIcon: suffixIcon,
+      suffixText: suffixText,
       border: enabledBorder,
       enabledBorder: enabledBorder,
       focusedBorder: focusedBorder,
@@ -275,15 +291,21 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
       obscureText: obscureText,
       maxLength: maxLength,
       maxLines: maxLines,
+      keyboardType: keyboardType,
       autovalidateMode: AutovalidateMode.onUnfocus,
       controller: controller,
       validator: resolveValidator(context),
+      onChanged: onChanged,
+      onTap: onTap,
       style: Theme.of(context).textTheme.bodyMedium,
       decoration: denseInputDecoration(
         context,
         contentPadding: contentPadding,
         hintText: hintText,
+        helperText: helperText,
+        helperStyle: helperStyle,
         suffixIcon: buildSuffix(context),
+        suffixText: suffixText,
       ),
     );
     final multiline = maxLines > 1;
@@ -409,6 +431,7 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
     this.helperText,
     this.readOnly = false,
     this.hideLabel = false,
+    this.onChanged,
   });
 
   final String label;
@@ -419,6 +442,7 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
   final String? helperText;
   final bool readOnly;
   final bool hideLabel;
+  final ValueChanged<String>? onChanged;
 
   static String _labelFor(Map<String, String>? labels, String value) => labels?[value] ?? value;
 
@@ -463,7 +487,6 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
     }
     final form = validationController;
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
 
     const itemHeight = 40.0;
     final menuMaxHeight = opts.length * itemHeight + kSpacingSmall * 2;
@@ -498,61 +521,18 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
           );
         }
 
-        return InputDecorator(
+        return OverlaySelectField<String>(
+          value: display,
+          options: [
+            for (final e in opts) SelectFieldOption(value: e, label: _labelFor(labels, e)),
+          ],
+          onChanged: (e) {
+            controller.text = e;
+            fieldState.didChange(e);
+            onChanged?.call(e);
+          },
           decoration: _fieldDecoration(context, fieldState, helperText: helperText),
-          isEmpty: false,
-          child: OverlayMenu(
-            alignmentInset: const EdgeInsets.symmetric(horizontal: kSpacingSmall, vertical: kSpacingSmall),
-            maxWidth: 400,
-            maxHeight: cappedMenuHeight,
-            spacing: kSpacingTiny,
-            header: OverlayMenuHeader(height: kSpacingSmall, child: SizedBox.shrink()),
-            footer: OverlayMenuFooter(height: kSpacingSmall, child: SizedBox.shrink()),
-            tabs: [
-              for (final e in opts)
-                OverlayMenuItem(
-                  height: itemHeight,
-                  onTabSelected: () {
-                    controller.text = e;
-                    fieldState.didChange(e);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _labelFor(labels, e),
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: e == display ? FontWeight.w600 : FontWeight.normal,
-                              color: e == display ? cs.primary : null,
-                            ),
-                          ),
-                        ),
-                        if (e == display) Icon(Icons.check, size: 18, color: cs.primary),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _labelFor(labels, display),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ),
-                  Icon(Icons.expand_more, size: 20, color: cs.onSurfaceVariant),
-                ],
-              ),
-            ),
-          ),
+          maxHeight: cappedMenuHeight,
         );
       },
     );
@@ -564,6 +544,147 @@ class TrackedEnumFormField extends TrackedFormFieldWidget {
       context: context,
       label: label,
       isRequired: isRequired,
+      child: field,
+    );
+  }
+}
+
+const double kOverlayMenuItemHeight = 40;
+const double kOverlayMenuMaxHeight = 280;
+
+class SelectFieldOption<T> {
+  const SelectFieldOption({required this.value, required this.label});
+
+  final T value;
+  final String label;
+}
+
+/// 下拉菜单项的统一内容样式，供 `OverlaySelectField` 和自定义下拉共用。
+class OverlaySelectOptionTile extends StatelessWidget {
+  const OverlaySelectOptionTile({
+    super.key,
+    required this.label,
+    required this.selected,
+  });
+
+  final String label;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    // 与 InputDecorator 的 OutlineInputBorder 内容区左右内边距一致，
+    // 菜单面板自身有边框，所以菜单项内边距略小于内容区。
+    const horizontalPadding = kSpacingSmall + kSpacingTiny;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: horizontalPadding),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                color: selected ? cs.primary : null,
+              ),
+            ),
+          ),
+          if (selected) Icon(Icons.check, size: kIconSizeMedium, color: cs.primary),
+        ],
+      ),
+    );
+  }
+}
+
+/// 通用下拉选择字段：基于 [OverlayMenu] 的交互，供表单和弹窗共用。
+class OverlaySelectField<T> extends StatelessWidget {
+  const OverlaySelectField({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    required this.decoration,
+    this.maxHeight = kOverlayMenuMaxHeight,
+    this.maxWidth = 400,
+    this.itemHeight = kOverlayMenuItemHeight,
+    this.menuSpacing = kSpacingTiny,
+    this.alignmentInset = EdgeInsets.zero,
+  });
+
+  final T value;
+  final List<SelectFieldOption<T>> options;
+  final ValueChanged<T>? onChanged;
+  final InputDecoration decoration;
+  final double maxHeight;
+  final double maxWidth;
+  final double itemHeight;
+  final double menuSpacing;
+  final EdgeInsetsGeometry alignmentInset;
+
+  SelectFieldOption<T>? get _selected {
+    for (final option in options) {
+      if (option.value == value) {
+        return option;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final selected = _selected;
+    final enabled = onChanged != null && options.isNotEmpty;
+    final menuContentHeight = options.length * itemHeight + kSpacingSmall * 2;
+    final cappedMenuHeight = menuContentHeight > maxHeight ? maxHeight : menuContentHeight;
+
+    final content = Row(
+      children: [
+        Expanded(
+          child: Text(
+            selected?.label ?? '',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+        Icon(Icons.expand_more, size: kIconSizeMedium, color: cs.onSurfaceVariant),
+      ],
+    );
+
+    final field = InputDecorator(
+      decoration: enabled ? decoration : decoration.copyWith(enabled: false),
+      isEmpty: false,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: content,
+      ),
+    );
+    if (!enabled) {
+      return field;
+    }
+    return OverlayMenu(
+      alignmentInset: alignmentInset,
+      matchTargetWidth: true,
+      maxWidth: maxWidth,
+      maxHeight: cappedMenuHeight,
+      spacing: menuSpacing,
+      header: const OverlayMenuHeader(height: kSpacingSmall, child: SizedBox.shrink()),
+      footer: const OverlayMenuFooter(height: kSpacingSmall, child: SizedBox.shrink()),
+      tabs: [
+        for (final option in options)
+          OverlayMenuItem(
+            height: itemHeight,
+            onTabSelected: () => onChanged!(option.value),
+            child: OverlaySelectOptionTile(
+              label: option.label,
+              selected: option.value == value,
+            ),
+          ),
+      ],
       child: field,
     );
   }
@@ -652,11 +773,13 @@ class TrackedSwitchFormField extends TrackedFormFieldWidget {
     required this.label,
     required this.controller,
     this.revalidateFieldNamesOnChange,
+    this.onChanged,
   });
 
   final String label;
   final TextEditingController controller;
   final List<String>? revalidateFieldNamesOnChange;
+  final ValueChanged<bool>? onChanged;
 
   static bool _parseEnabled(String value) => value.trim().toLowerCase() == "true";
 
@@ -669,6 +792,7 @@ class TrackedSwitchFormField extends TrackedFormFieldWidget {
     controller.text = value ? "true" : "false";
     state.didChange(controller.text);
     form._reportField(fieldName, true);
+    onChanged?.call(value);
     if (value) {
       return;
     }
