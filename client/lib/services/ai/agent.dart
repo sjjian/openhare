@@ -16,6 +16,7 @@ import 'package:client/services/ai/prompt.dart';
 import 'package:client/services/ai/sessions.dart';
 import 'package:client/services/ai/tools.dart';
 import 'package:client/services/instances/instances.dart';
+import 'package:client/widgets/mention_text.dart';
 import 'package:js_sandbox/js_sandbox.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -374,7 +375,7 @@ class AIAgentService extends _$AIAgentService {
     _sessions.touchSession(sessionId);
     final currentSession = _sessions.requireSession(sessionId);
     if (currentSession.title.trim().isEmpty && message.text.trim().isNotEmpty) {
-      _sessions.updateTitle(sessionId, _titleFromMessage(message.text));
+      _sessions.updateTitle(sessionId, aiSessionTitleFromMessage(message.text));
     }
     _notifyInteraction();
     AIAgentRunResultModel? result;
@@ -460,13 +461,19 @@ class AIAgentService extends _$AIAgentService {
     await _sandbox.disposeAll();
     await _dbSessions.disposeAll();
   }
+}
 
-  String _titleFromMessage(String message) {
-    final firstLine = message.trim().split('\n').first.trim();
-    if (firstLine.isEmpty) return '';
-    if (firstLine.length <= 40) return firstLine;
-    return '${firstLine.substring(0, 39)}…';
-  }
+/// Builds the initial title for an AI chat from the first user message.
+///
+/// Mentions are rendered as their labels via [MentionSegmentSerializer.plainText]
+/// before truncating so the tab title never contains internal mention tokens.
+String aiSessionTitleFromMessage(String message) {
+  final withoutMentions = MentionSegmentSerializer.plainText(message);
+  final normalized = withoutMentions.replaceAll(RegExp(r'[ \t]+'), ' ').trim();
+  final firstLine = normalized.split('\n').first.trim();
+  if (firstLine.isEmpty) return '';
+  if (firstLine.length <= 40) return firstLine;
+  return '${firstLine.substring(0, 39)}…';
 }
 
 @riverpod

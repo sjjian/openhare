@@ -62,6 +62,18 @@ class MentionSegmentSerializer {
         .join();
   }
 
+  /// 解析为不带 mention 标记的展示文本，mention 只保留 label。
+  static String plainText(String encodedString) {
+    return decode(encodedString)
+        .map(
+          (segment) => switch (segment) {
+            TextSegment(:final value) => value,
+            MentionSegment(:final label) => label,
+          },
+        )
+        .join();
+  }
+
   static List<Segment> decode(String encodedString) {
     if (encodedString.isEmpty) return [];
 
