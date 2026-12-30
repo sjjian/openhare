@@ -75,6 +75,12 @@ jobs:
           cd ../pkg/db_driver
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs --force-jit
+          cd ../ai_agent
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs --force-jit
+          cd ../js_sandbox
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs --force-jit
 
       - name: Build macOS release
         working-directory: client
@@ -152,6 +158,12 @@ jobs:
           dart run build_runner build --delete-conflicting-outputs --force-jit
           flutter gen-l10n
           cd ../pkg/db_driver
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs --force-jit
+          cd ../ai_agent
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs --force-jit
+          cd ../js_sandbox
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs --force-jit
 
