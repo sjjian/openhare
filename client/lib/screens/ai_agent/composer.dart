@@ -279,6 +279,14 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
                       floatingPanelLink: _floatingPanelLink,
                       floatingPanelAnchorKey: _composerAnchorKey,
                     ),
+                    const SizedBox(width: kSpacingTiny),
+                    AIPermissionButton(
+                      sessionId: sessionId,
+                      session: widget.session,
+                      enabled: !interaction.busy,
+                      floatingPanelLink: _floatingPanelLink,
+                      floatingPanelAnchorKey: _composerAnchorKey,
+                    ),
                     for (final leading in widget.toolbarLeading) ...[
                       const SizedBox(width: kSpacingTiny),
                       leading,
@@ -294,14 +302,6 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
                       contextTokens: contextTokens,
                       contextWindowTokens:
                           llmAgents.lastUsedLLMAgent?.setting.contextWindow ?? LlmUsage.contextWindowTokens,
-                    ),
-                    const SizedBox(width: kSpacingTiny),
-                    AIPermissionButton(
-                      sessionId: sessionId,
-                      session: widget.session,
-                      enabled: !interaction.busy,
-                      floatingPanelLink: _floatingPanelLink,
-                      floatingPanelAnchorKey: _composerAnchorKey,
                     ),
                     const SizedBox(width: kSpacingTiny),
                     // 发送消息 / 中止生成
@@ -392,12 +392,10 @@ class _ComposerSendButtonState extends State<_ComposerSendButton> {
 /// 输入框工具栏上的胶囊按钮外壳。
 class _ComposerToolbarPill extends StatelessWidget {
   final Widget child;
-  final bool highlighted;
   final double? maxWidth;
 
   const _ComposerToolbarPill({
     required this.child,
-    this.highlighted = false,
     this.maxWidth,
   });
 
@@ -408,12 +406,10 @@ class _ComposerToolbarPill extends StatelessWidget {
       constraints: maxWidth == null ? null : BoxConstraints(maxWidth: maxWidth!),
       padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingTiny, kSpacingSmall, kSpacingTiny),
       decoration: BoxDecoration(
-        color: highlighted
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerLowest, // 模型选择工具栏背景色, 父组件背景色是 surfaceContainer
+        color: scheme.surfaceContainerLowest, // 模型选择工具栏背景色, 父组件背景色是 surfaceContainer
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: highlighted ? scheme.primary : scheme.outlineVariant, // 模型选择工具栏边框颜色
+          color: scheme.outlineVariant, // 模型选择工具栏边框颜色
         ),
       ),
       child: child,
@@ -784,6 +780,11 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
               icon: Icons.shield_outlined,
               title: l10n.ai_permissions,
               subtitle: l10n.ai_permission_hint,
+              trailing: RectangleIconButton.small(
+                icon: Icons.settings_backup_restore,
+                iconColor: nonDefault ? scheme.primary : scheme.onSurfaceVariant,
+                onPressed: nonDefault ? () => sessionService.resetPermissions(widget.sessionId) : null,
+              ),
             ),
             const SizedBox(height: kSpacingSmall),
             for (final action in AIPermissionAction.values)
@@ -804,42 +805,6 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
                   ],
                 ),
               ),
-            const SizedBox(height: kSpacingTiny),
-            Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                hoverColor: scheme.surfaceContainerLow,
-                onTap: nonDefault ? () => sessionService.resetPermissions(widget.sessionId) : null,
-                child: SizedBox(
-                  height: 32,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.restart_alt,
-                            size: kIconSizeSmall,
-                            color: nonDefault ? scheme.primary : scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: kSpacingTiny),
-                          Text(
-                            l10n.ai_permission_reset,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: nonDefault ? scheme.primary : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -848,52 +813,19 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final permissions = widget.session.permissions;
-    final nonDefault = AIPermissionAction.values.any((action) => !_isDefault(permissions, action));
-    final summary = [
-      for (final action in AIPermissionAction.values)
-        '${aiPermissionActionLabel(l10n, action)}: ${aiPermissionDecisionLabel(l10n, _decision(permissions, action))}',
-    ].join('\n');
-
-    final pill = _ComposerToolbarPill(
-      highlighted: nonDefault,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.shield_outlined,
-            size: kIconSizeSmall,
-            color: widget.enabled ? (nonDefault ? scheme.primary : scheme.onSurface) : scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: kSpacingTiny),
-          Text(
-            l10n.ai_permission_button,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: widget.enabled ? scheme.onSurface : scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+    final scheme = Theme.of(context).colorScheme;
+    final permissionButton = RectangleIconButton.small(
+      icon: Icons.shield_outlined,
+      iconColor: scheme.onSurface,
+      onPressed: widget.enabled ? _toggle : null,
     );
-    final trigger = Tooltip(
-      message: summary,
-      waitDuration: const Duration(milliseconds: 250),
-      child: pill,
-    );
-    if (!widget.enabled) return trigger;
+    if (!widget.enabled) return permissionButton;
 
     return OverlayPortal(
       controller: _overlayController,
       overlayLocation: OverlayChildLocation.rootOverlay,
       overlayChildBuilder: _buildOverlay,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _toggle,
-        child: trigger,
-      ),
+      child: permissionButton,
     );
   }
 }
