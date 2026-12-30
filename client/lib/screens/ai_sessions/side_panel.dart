@@ -1,23 +1,25 @@
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/models/ai_session.dart';
-import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/models/sql_result_detail.dart';
 import 'package:client/services/ai/db_session.dart';
-import 'package:client/services/instances/instances.dart';
 import 'package:client/utils/time_format.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/data_grid.dart';
 import 'package:client/widgets/divider.dart';
+import 'package:client/widgets/empty.dart';
 import 'package:client/widgets/scroll.dart';
 import 'package:client/widgets/sql_result_view.dart';
-import 'package:client/widgets/tooltip.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sql_editor/sql_editor.dart';
+import 'package:sql_parser/parser.dart';
+
+const double _sectionHeaderHeight = 36;
 
 class _ResultGridBundle {
   _ResultGridBundle({
@@ -136,26 +138,6 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     };
   }
 
-  Future<void> _addSession(BuildContext context, WidgetRef ref) async {
-    final result = await showDialog<({InstanceId instanceId, DatabaseRef? schema})>(
-      context: context,
-      builder: (context) => const _AddDbSessionDialog(),
-    );
-    if (result == null) return;
-    try {
-      final opened = await ref
-          .read(aIDBSessionsServiceProvider.notifier)
-          .openSession(session.id, instanceId: result.instanceId, schema: result.schema);
-      if (!mounted) return;
-      setState(() => _selectedDbSessionId = opened.id);
-    } catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$error')),
-      );
-    }
-  }
-
   Future<void> _runDbSessionAction(BuildContext context, Future<void> Function() action) async {
     try {
       await action();
@@ -240,8 +222,8 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
 
   Widget _sectionHeader(BuildContext context, Widget child) {
     return Container(
-      height: kIconButtonSizeSmall + kSpacingTiny * 2,
-      padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall, vertical: kSpacingTiny),
+      height: _sectionHeaderHeight,
+      padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: Theme.of(context).dividerColor),
@@ -268,19 +250,13 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
           context,
           Row(
             children: [
-              Icon(Icons.storage_outlined, size: kIconSizeSmall, color: scheme.primary),
+              HugeIcon(icon: HugeIcons.strokeRoundedDatabase, size: kIconSizeSmall, color: scheme.primary),
               const SizedBox(width: kSpacingTiny),
               Text(l10n.ai_db_sessions, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
               const SizedBox(width: kSpacingTiny),
               Text(
                 '(${dbSessions.length})',
                 style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const Spacer(),
-              RectangleIconButton.small(
-                tooltip: l10n.ai_add_db_session,
-                icon: Icons.add,
-                onPressed: () => _addSession(context, ref),
               ),
             ],
           ),
@@ -298,7 +274,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                     child: Column(
                       children: [
                         for (var i = 0; i < dbSessions.length; i++) ...[
-                          if (i > 0) const SizedBox(height: kSpacingTiny),
+                          if (i > 0) const SizedBox(height: 2),
                           _DbSessionTile(
                             session: dbSessions[i],
                             selected: dbSessions[i].id == selectedDbSessionId,
@@ -325,16 +301,16 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
 
   Widget _buildQueryRow(
     BuildContext context,
-    AppLocalizations l10n,
     SQLResultDetailModel query, {
+    required DialectType dialect,
     required bool selected,
-    required bool latest,
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final summary = (query.query ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
     final meta = _queryMetaText(context, query);
+    final sqlStyle = theme.textTheme.labelSmall?.copyWith(fontFamily: 'monospace');
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
@@ -351,18 +327,13 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                 _queryStateIcon(context, query),
                 const SizedBox(width: kSpacingTiny),
                 Expanded(
-                  child: TooltipText(
-                    text: summary,
-                    style: theme.textTheme.labelSmall?.copyWith(fontFamily: 'monospace'),
+                  child: Text.rich(
+                    getSQLHighlightTextSpan(dialect, summary, defalutStyle: sqlStyle),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sqlStyle,
                   ),
                 ),
-                if (latest && !selected) ...[
-                  const SizedBox(width: kSpacingTiny),
-                  Text(
-                    l10n.ai_latest_query,
-                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary),
-                  ),
-                ],
                 if (meta.isNotEmpty) ...[
                   const SizedBox(width: kSpacingTiny),
                   Text(
@@ -382,11 +353,11 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     BuildContext context,
     AppLocalizations l10n,
     List<SQLResultDetailModel> queries, {
+    required DialectType dialect,
     required int? selectedQueryId,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final latestQueryId = queries.isEmpty ? null : queries.first.resultId.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -394,7 +365,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
           context,
           Row(
             children: [
-              Icon(Icons.query_stats, size: kIconSizeSmall, color: scheme.primary),
+              Icon(Icons.play_circle_outline_rounded, size: kIconSizeSmall, color: scheme.primary),
               const SizedBox(width: kSpacingTiny),
               Text(l10n.ai_runtime_queries, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
               const SizedBox(width: kSpacingTiny),
@@ -417,10 +388,9 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                         for (final query in queries)
                           _buildQueryRow(
                             context,
-                            l10n,
                             query,
+                            dialect: dialect,
                             selected: query.resultId.value == selectedQueryId,
-                            latest: query.resultId.value == latestQueryId,
                             onTap: () => setState(() {
                               _selectedQueryByDbSession[query.resultId.sessionId.value] = query.resultId.value;
                             }),
@@ -480,7 +450,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
           context,
           Row(
             children: [
-              Icon(Icons.table_chart_outlined, size: kIconSizeSmall, color: scheme.primary),
+              Icon(Icons.grid_on, size: kIconSizeSmall, color: scheme.primary),
               const SizedBox(width: kSpacingTiny),
               Text(l10n.ai_sql_result, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
               if (query != null) ...[
@@ -567,25 +537,37 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
       }
     }
 
+    if (dbSessions.isEmpty) {
+      return Container(
+        color: theme.colorScheme.surfaceContainerLowest,
+        child: EmptyPage(
+          child: Text(
+            l10n.ai_side_panel_empty,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+
     return Container(
       color: theme.colorScheme.surfaceContainerLowest,
-      child: dbSessions.isEmpty
-          ? Column(
-              children: [
-                _buildDbSessionsSection(context, ref, l10n, dbSessions, selectedDbSessionId),
-              ],
-            )
-          : Column(
-              children: [
-                _buildDbSessionsSection(context, ref, l10n, dbSessions, selectedDbSessionId),
-                const PixelDivider(),
-                _buildQueriesSection(context, l10n, queries, selectedQueryId: selectedQueryId),
-                const PixelDivider(),
-                Expanded(
-                  child: _buildResultSection(context, l10n, selectedDbSession, selectedQuery),
-                ),
-              ],
-            ),
+      child: Column(
+        children: [
+          _buildDbSessionsSection(context, ref, l10n, dbSessions, selectedDbSessionId),
+          const PixelDivider(),
+          _buildQueriesSection(
+            context,
+            l10n,
+            queries,
+            dialect: selectedDbSession?.dbType.dialectType ?? DialectType.mysql,
+            selectedQueryId: selectedQueryId,
+          ),
+          const PixelDivider(),
+          Expanded(
+            child: _buildResultSection(context, l10n, selectedDbSession, selectedQuery),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -634,15 +616,15 @@ class _DbSessionTile extends StatelessWidget {
     return Material(
       color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(6),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        borderRadius: BorderRadius.circular(6),
         onTap: onTap,
         hoverColor: scheme.surfaceContainer,
         child: Padding(
-          padding: const EdgeInsets.all(kSpacingTiny),
+          padding: const EdgeInsets.symmetric(horizontal: kSpacingTiny, vertical: 2),
           child: Row(
             children: [
               if (error.isNotEmpty)
@@ -673,7 +655,7 @@ class _DbSessionTile extends StatelessWidget {
                 iconColor: scheme.primary,
                 size: kIconButtonSizeTiny,
                 iconSize: kIconSizeSmall,
-                padding: 0,
+                padding: 2,
                 onPressed: connecting ? null : onReconnect,
               ),
               RectangleIconButton(
@@ -681,151 +663,13 @@ class _DbSessionTile extends StatelessWidget {
                 icon: Icons.close,
                 size: kIconButtonSizeTiny,
                 iconSize: kIconSizeSmall,
-                padding: 0,
+                padding: 2,
                 onPressed: onRemove,
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _AddDbSessionDialog extends ConsumerStatefulWidget {
-  const _AddDbSessionDialog();
-
-  @override
-  ConsumerState<_AddDbSessionDialog> createState() => _AddDbSessionDialogState();
-}
-
-class _AddDbSessionDialogState extends ConsumerState<_AddDbSessionDialog> {
-  List<InstanceModel> _instances = const [];
-  InstanceId? _selectedInstanceId;
-  String _selectedSchema = '';
-  List<DatabaseRef> _schemas = const [];
-  bool _loadingSchemas = false;
-  String? _schemaError;
-
-  @override
-  void initState() {
-    super.initState();
-    _instances = ref.read(instancesServicesProvider.notifier).instances('', pageNumber: 1, pageSize: 200).instances;
-    if (_instances.isNotEmpty) {
-      _selectedInstanceId = _instances.first.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _loadSchemas(_instances.first.id));
-    }
-  }
-
-  Future<void> _loadSchemas(InstanceId instanceId) async {
-    setState(() {
-      _loadingSchemas = true;
-      _schemas = const [];
-      _selectedSchema = '';
-      _schemaError = null;
-    });
-    try {
-      final metadata = await ref.read(instancesServicesProvider.notifier).getMetadata(instanceId);
-      if (!mounted || _selectedInstanceId != instanceId) return;
-      setState(() {
-        _schemas = metadata.schemas;
-        _loadingSchemas = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loadingSchemas = false;
-        _schemaError = '$error';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    return AlertDialog(
-      backgroundColor: theme.colorScheme.surfaceContainerLowest,
-      title: Text(l10n.ai_add_db_session, style: theme.textTheme.titleLarge),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_instances.isEmpty)
-              Text(l10n.ai_no_instances, style: theme.textTheme.bodyMedium)
-            else ...[
-              DropdownButtonFormField<InstanceId>(
-                initialValue: _selectedInstanceId,
-                decoration: InputDecoration(
-                  labelText: l10n.ai_instance,
-                  border: const OutlineInputBorder(),
-                ),
-                items: [
-                  for (final instance in _instances)
-                    DropdownMenuItem(
-                      value: instance.id,
-                      child: Text(
-                        '${instance.name} (${instance.dbType.name})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() => _selectedInstanceId = value);
-                  _loadSchemas(value);
-                },
-              ),
-              const SizedBox(height: kSpacingMedium),
-              DropdownButtonFormField<String>(
-                key: ValueKey('schema-${_selectedInstanceId?.value}-${_schemas.length}-${_loadingSchemas ? 1 : 0}'),
-                initialValue: _selectedSchema,
-                decoration: InputDecoration(
-                  labelText: l10n.ai_schema,
-                  border: const OutlineInputBorder(),
-                ),
-                items: [
-                  DropdownMenuItem(value: '', child: Text(l10n.ai_default_schema)),
-                  for (final schema in _schemas)
-                    DropdownMenuItem(value: schema.toString(), child: Text(schema.toString())),
-                ],
-                onChanged: _loadingSchemas ? null : (value) => setState(() => _selectedSchema = value ?? ''),
-              ),
-              if (_loadingSchemas) ...[
-                const SizedBox(height: kSpacingSmall),
-                const LinearProgressIndicator(minHeight: 2),
-              ],
-              if (_schemaError != null) ...[
-                const SizedBox(height: kSpacingSmall),
-                Text(
-                  l10n.ai_schema_load_failed,
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
-                ),
-              ],
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _instances.isEmpty || _selectedInstanceId == null
-              ? null
-              : () {
-                  final schemaText = _selectedSchema.trim();
-                  Navigator.of(context).pop((
-                    instanceId: _selectedInstanceId!,
-                    schema: schemaText.isEmpty ? null : DatabaseRef.fromString(schemaText),
-                  ));
-                },
-          child: Text(l10n.confirm),
-        ),
-      ],
     );
   }
 }
