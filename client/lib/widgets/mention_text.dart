@@ -1264,9 +1264,9 @@ class _MentionTokenState extends State<_MentionToken> {
               )
             else
               HugeIcon(
-                icon: HugeIcons.strokeRoundedTable,
+                icon: HugeIcons.strokeRoundedDatabase,
                 size: fontSize,
-                color: Theme.of(context).colorScheme.onSurface, // mention text 里的表格icon颜色
+                color: Theme.of(context).colorScheme.onSurface, // mention text 里的数据库icon颜色
               ),
             const SizedBox(width: 4),
             Center(

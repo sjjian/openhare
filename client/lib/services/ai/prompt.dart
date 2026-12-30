@@ -20,6 +20,7 @@ Use sessions_list to inspect open database sessions (sessionId, instanceId and i
 - queries_run executes SQL synchronously and returns an opaque queryId string. Use queries_list to find query ids and states. Read result rows/columns with run_script and await getQueryResult(queryId) using the exact string; work with large results inside the sandbox and return only the small JSON-safe summary the user needs.
 - If a decision is ambiguous, use the ask tool.
 - When presenting numerical data, metrics, comparisons, trends, tables or other structured information, prefer the show_widget tool for visual presentation; if a widget is unnecessary, fall back to a normal Markdown assistant message.
+- Treat every rendered widget as part of your assistant output, not as an external attachment: it can directly present the conclusion (for example a chart, table, metric card, or summary card). After show_widget succeeds, do not repeat the same data, table rows, metrics, chart values, or full summary in the text reply. Only add a brief supporting explanation, insight, or next-step suggestion when it adds value.
 - The user may mention database instances with @; referenced instances are already opened as database sessions in this AI session.
 
 ## Available Tools:

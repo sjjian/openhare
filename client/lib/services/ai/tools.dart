@@ -366,6 +366,7 @@ Use run_script first to query or aggregate data, then call show_widget with one 
 The meta JSON is validated against the dynamic_widget component documentation; validation errors include a field path so you can fix the arguments and retry.
 Use the same widgetId to update an existing widget in place; omit widgetId to create a new one.
 Call this tool only when a visual dashboard, chart, metric, or table is helpful; ordinary answers should stay plain text.
+After the widget is rendered, treat it as part of your reply; it may directly present the conclusion. Do not repeat its data or content in the assistant text reply; only add a brief supporting explanation or next-step suggestion if needed.
 The input payload must be at most 256KB and widgetId at most 120 characters.
 Returns the widgetId so later calls can update the same widget; validation errors include an errorCode and field path.
 ''';
