@@ -4,6 +4,7 @@ import 'package:client/screens/ai_sessions/side_panel.dart';
 import 'package:client/screens/ai_sessions/session_view.dart';
 import 'package:client/screens/page_skeleton.dart';
 import 'package:client/screens/ai_agent/ai_guide.dart';
+import 'package:client/services/ai/session_controller.dart';
 import 'package:client/services/ai/session_drawer.dart';
 import 'package:client/services/ai/sessions.dart';
 import 'package:client/widgets/button.dart';
@@ -175,34 +176,11 @@ class AISessionsTabs extends ConsumerWidget {
   }
 }
 
-class AISessionsBody extends ConsumerStatefulWidget {
+class AISessionsBody extends ConsumerWidget {
   const AISessionsBody({super.key});
 
   @override
-  ConsumerState<AISessionsBody> createState() => _AISessionsBodyState();
-}
-
-class _AISessionsBodyState extends ConsumerState<AISessionsBody> {
-  late final SplitViewController _sidebarSplitViewController;
-
-  @override
-  void initState() {
-    super.initState();
-    _sidebarSplitViewController = SplitViewController(
-      secondSize: 400,
-      firstMinSize: 360,
-      secondMinSize: 360,
-    );
-  }
-
-  @override
-  void dispose() {
-    _sidebarSplitViewController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(aISessionDetailProvider);
     if (detail == null) {
       return const SizedBox.shrink();
@@ -211,8 +189,9 @@ class _AISessionsBodyState extends ConsumerState<AISessionsBody> {
       return const AIAgentGuide();
     }
     final drawer = ref.watch(aISessionDrawerProvider);
+    final controller = AISessionController.getSessionController(detail.session.id);
     return SplitView(
-      controller: _sidebarSplitViewController,
+      controller: controller.sidebarSplitViewController,
       showSecond: drawer.isRightPageOpen,
       first: AISessionView(
         key: ValueKey(detail.session.id.value),

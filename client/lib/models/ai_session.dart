@@ -185,6 +185,19 @@ abstract class AISessionDrawerModel with _$AISessionDrawerModel {
   }) = _AISessionDrawerModel;
 }
 
+/// AI 会话右侧栏的选中状态与视图模式。
+@freezed
+abstract class AISidePanelModel with _$AISidePanelModel {
+  const AISidePanelModel._();
+
+  const factory AISidePanelModel({
+    required AISessionId sessionId,
+    SessionId? selectedDbSessionId,
+    int? selectedQueryId,
+    @Default(false) bool showSqlCode,
+  }) = _AISidePanelModel;
+}
+
 /// Everything the AI session detail page needs for one selected session.
 @freezed
 abstract class AISessionDetailModel with _$AISessionDetailModel {

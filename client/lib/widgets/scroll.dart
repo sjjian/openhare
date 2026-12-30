@@ -3,11 +3,17 @@ import 'package:linked_scroll_controller/linked_scroll_controller.dart';
 
 /// 内部记录 offset 并能在重建时恢复的 ScrollController
 class KeepOffestScrollController extends ScrollController {
+  final bool Function()? _shouldRestoreOffset;
+  final VoidCallback? _onAfterAttach;
   double _savedOffset = 0.0;
 
   KeepOffestScrollController({
     double initialOffset = 0.0,
-  }) : super(initialScrollOffset: initialOffset);
+    bool Function()? shouldRestoreOffset,
+    VoidCallback? onAfterAttach,
+  }) : _shouldRestoreOffset = shouldRestoreOffset,
+       _onAfterAttach = onAfterAttach,
+       super(initialScrollOffset: initialOffset);
 
   @override
   void attach(ScrollPosition position) {
@@ -17,7 +23,15 @@ class KeepOffestScrollController extends ScrollController {
 
     // 恢复 offset；列表重建瞬间可能存在多个 position，此时跳过避免断言。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (positions.length == 1) jumpTo(_savedOffset);
+      if (!hasClients || positions.length != 1) return;
+      if (_shouldRestoreOffset?.call() ?? true) {
+        final position = positions.first;
+        final target = position.hasContentDimensions
+            ? _savedOffset.clamp(position.minScrollExtent, position.maxScrollExtent).toDouble()
+            : _savedOffset;
+        jumpTo(target);
+      }
+      _onAfterAttach?.call();
     });
   }
 

@@ -3,6 +3,8 @@ import 'package:client/models/ai_session.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/models/sql_result_detail.dart';
 import 'package:client/services/ai/db_session.dart';
+import 'package:client/services/ai/session_controller.dart';
+import 'package:client/services/ai/side_panel.dart';
 import 'package:client/utils/time_format.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
@@ -21,22 +23,6 @@ import 'package:sql_parser/parser.dart';
 
 const double _sectionHeaderHeight = 36;
 
-class _ResultGridBundle {
-  _ResultGridBundle({
-    required this.controller,
-    required this.horizontalScrollGroup,
-    required this.verticalScrollGroup,
-  });
-
-  final DataGridController controller;
-  final KeepOffestLinkedScrollControllerGroup horizontalScrollGroup;
-  final KeepOffestLinkedScrollControllerGroup verticalScrollGroup;
-
-  void dispose() {
-    controller.dispose();
-  }
-}
-
 class AISessionSidePanel extends ConsumerStatefulWidget {
   final AISessionDetailModel detail;
 
@@ -47,85 +33,31 @@ class AISessionSidePanel extends ConsumerStatefulWidget {
 }
 
 class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
-  SessionId? _selectedDbSessionId;
-  final Map<int, int> _selectedQueryByDbSession = {};
-  final Map<int, _ResultGridBundle> _gridBundles = {};
-  bool _showSqlCode = false;
-
   AISessionModel get session => widget.detail.session;
 
-  @override
-  void didUpdateWidget(covariant AISessionSidePanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.detail.sessionId != widget.detail.sessionId) {
-      _resetForSession();
-      return;
-    }
-    _followLatestQueries(oldWidget.detail, widget.detail);
-    _pruneGridBundles(widget.detail);
+  AISessionController get _sessionController => AISessionController.getSessionController(widget.detail.sessionId);
+
+  void _resetQueryControllers() {
+    final controller = _sessionController;
+    controller.resultGridController?.dispose();
+    controller.resultGridController = null;
+    controller.sqlPreviewController?.dispose();
+    controller.sqlPreviewController = null;
   }
 
-  @override
-  void dispose() {
-    _disposeGridBundles();
-    super.dispose();
+  void _selectDbSession(SessionId dbSessionId) {
+    final provider = aISidePanelServicesProvider(widget.detail.sessionId);
+    if (ref.read(provider).selectedDbSessionId == dbSessionId) return;
+    _resetQueryControllers();
+    ref.read(provider.notifier).selectDbSession(dbSessionId);
   }
 
-  void _disposeGridBundles() {
-    for (final bundle in _gridBundles.values) {
-      bundle.dispose();
-    }
-    _gridBundles.clear();
-  }
-
-  void _resetForSession() {
-    _selectedDbSessionId = null;
-    _selectedQueryByDbSession.clear();
-    _disposeGridBundles();
-    _showSqlCode = false;
-  }
-
-  void _pruneGridBundles(AISessionDetailModel detail) {
-    final liveQueryIds = <int>{for (final query in detail.dbSessions.queries) query.resultId.value};
-    final removed = <int>[];
-    _gridBundles.forEach((queryId, bundle) {
-      if (!liveQueryIds.contains(queryId)) {
-        bundle.dispose();
-        removed.add(queryId);
-      }
-    });
-    for (final queryId in removed) {
-      _gridBundles.remove(queryId);
-    }
-    final liveDbSessionIds = <int>{for (final dbSession in detail.dbSessions.dbSessions) dbSession.id.value};
-    _selectedQueryByDbSession.removeWhere((dbSessionId, _) => !liveDbSessionIds.contains(dbSessionId));
-  }
-
-  Map<int, int> _latestQueryIds(List<SQLResultDetailModel> queries) {
-    final latest = <int, int>{};
-    for (final query in queries) {
-      final dbSessionId = query.resultId.sessionId.value;
-      final queryId = query.resultId.value;
-      final current = latest[dbSessionId];
-      if (current == null || queryId > current) {
-        latest[dbSessionId] = queryId;
-      }
-    }
-    return latest;
-  }
-
-  /// 只有用户当前仍跟随最新查询时，新查询执行完成后才自动切换结果。
-  void _followLatestQueries(AISessionDetailModel oldDetail, AISessionDetailModel newDetail) {
-    final oldLatest = _latestQueryIds(oldDetail.dbSessions.queries);
-    final newLatest = _latestQueryIds(newDetail.dbSessions.queries);
-    for (final entry in newLatest.entries) {
-      final previous = oldLatest[entry.key];
-      if (previous == null || entry.value <= previous) continue;
-      final current = _selectedQueryByDbSession[entry.key] ?? previous;
-      if (current == previous) {
-        _selectedQueryByDbSession[entry.key] = entry.value;
-      }
-    }
+  void _selectQuery(SQLResultDetailModel query) {
+    final provider = aISidePanelServicesProvider(widget.detail.sessionId);
+    final queryId = query.resultId.value;
+    if (ref.read(provider).selectedQueryId == queryId) return;
+    _resetQueryControllers();
+    ref.read(provider.notifier).selectQuery(queryId);
   }
 
   Color _stateColor(BuildContext context, SQLConnectState state) {
@@ -208,15 +140,18 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     };
   }
 
-  _ResultGridBundle _gridBundleFor(BuildContext context, int queryId, BaseQueryResult data) {
-    final existing = _gridBundles[queryId];
-    if (existing != null) return existing;
-    final bundle = _ResultGridBundle(
+  AIResultGridController _gridBundleFor(BuildContext context, int queryId, BaseQueryResult data) {
+    final controller = _sessionController;
+    final existing = controller.resultGridController;
+    if (existing != null && existing.queryId == queryId) return existing;
+    existing?.dispose();
+    final bundle = AIResultGridController(
+      queryId: queryId,
       controller: DataGridController(columns: buildSqlResultColumns(context, data)),
       horizontalScrollGroup: KeepOffestLinkedScrollControllerGroup(),
       verticalScrollGroup: KeepOffestLinkedScrollControllerGroup(),
     );
-    _gridBundles[queryId] = bundle;
+    controller.resultGridController = bundle;
     return bundle;
   }
 
@@ -279,7 +214,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                             session: dbSessions[i],
                             selected: dbSessions[i].id == selectedDbSessionId,
                             stateColor: _stateColor(context, dbSessions[i].state),
-                            onTap: () => setState(() => _selectedDbSessionId = dbSessions[i].id),
+                            onTap: () => _selectDbSession(dbSessions[i].id),
                             onReconnect: () => _runDbSessionAction(
                               context,
                               () => dbSessionService.reconnectSession(session.id, dbSessions[i].id),
@@ -391,9 +326,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                             query,
                             dialect: dialect,
                             selected: query.resultId.value == selectedQueryId,
-                            onTap: () => setState(() {
-                              _selectedQueryByDbSession[query.resultId.sessionId.value] = query.resultId.value;
-                            }),
+                            onTap: () => _selectQuery(query),
                           ),
                       ],
                     ),
@@ -435,11 +368,28 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     }
   }
 
+  AISqlPreviewController _sqlPreviewFor(AIDBSessionModel dbSession, SQLResultDetailModel query) {
+    final controller = _sessionController;
+    final queryId = query.resultId.value;
+    final existing = controller.sqlPreviewController;
+    if (existing != null && existing.queryId == queryId) return existing;
+    existing?.dispose();
+    final preview = AISqlPreviewController(
+      queryId: queryId,
+      sql: query.query ?? '',
+      dialect: dbSession.dbType.dialectType,
+    );
+    controller.sqlPreviewController = preview;
+    return preview;
+  }
+
   Widget _buildResultSection(
     BuildContext context,
     AppLocalizations l10n,
     AIDBSessionModel? dbSession,
     SQLResultDetailModel? query,
+    AISidePanelModel sidePanel,
+    AISidePanelServices sidePanelServices,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -468,14 +418,14 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                 RectangleIconButton.small(
                   tooltip: l10n.ai_sql_view_sql,
                   icon: Icons.code,
-                  backgroundColor: _showSqlCode ? scheme.primaryContainer : null,
-                  onPressed: () => setState(() => _showSqlCode = true),
+                  backgroundColor: sidePanel.showSqlCode ? scheme.primaryContainer : null,
+                  onPressed: () => sidePanelServices.setShowSqlCode(true),
                 ),
                 RectangleIconButton.small(
                   tooltip: l10n.ai_sql_view_result,
                   icon: Icons.grid_on,
-                  backgroundColor: !_showSqlCode ? scheme.primaryContainer : null,
-                  onPressed: () => setState(() => _showSqlCode = false),
+                  backgroundColor: !sidePanel.showSqlCode ? scheme.primaryContainer : null,
+                  onPressed: () => sidePanelServices.setShowSqlCode(false),
                 ),
               ],
             ],
@@ -483,11 +433,15 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
         ),
         if (query == null || dbSession == null)
           Expanded(child: SqlResultEmptyView(message: l10n.ai_query_empty))
-        else if (_showSqlCode)
+        else if (sidePanel.showSqlCode)
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(0, 0, kSpacingSmall, kSpacingSmall),
-              child: _ReadOnlySqlView(sql: query.query ?? '', dbType: dbSession.dbType),
+              child: _ReadOnlySqlView(
+                key: ValueKey('ai-result-sql-${query.resultId.value}'),
+                controller: _sqlPreviewFor(dbSession, query),
+                dbType: dbSession.dbType,
+              ),
             ),
           )
         else
@@ -502,12 +456,18 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final dbSessions = widget.detail.dbSessions.dbSessions;
+    final sidePanelProvider = aISidePanelServicesProvider(widget.detail.sessionId);
+    final sidePanel = ref.watch(sidePanelProvider);
+    final sidePanelServices = ref.read(sidePanelProvider.notifier);
+    ref.listen<AISidePanelModel>(sidePanelProvider, (previous, next) {
+      if (previous == null) return;
+      if (previous.selectedDbSessionId != next.selectedDbSessionId ||
+          previous.selectedQueryId != next.selectedQueryId) {
+        _resetQueryControllers();
+      }
+    });
 
-    SessionId? selectedDbSessionId = _selectedDbSessionId;
-    if (selectedDbSessionId == null || !dbSessions.any((dbSession) => dbSession.id == selectedDbSessionId)) {
-      selectedDbSessionId = dbSessions.isEmpty ? null : dbSessions.first.id;
-      _selectedDbSessionId = selectedDbSessionId;
-    }
+    final selectedDbSessionId = sidePanel.selectedDbSessionId;
     final selectedDbSession = selectedDbSessionId == null
         ? null
         : dbSessions.firstWhere((dbSession) => dbSession.id == selectedDbSessionId);
@@ -518,18 +478,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
           if (query.resultId.sessionId == selectedDbSession.id) query,
     ]..sort((a, b) => b.resultId.value.compareTo(a.resultId.value));
 
-    int? selectedQueryId;
-    if (selectedDbSession != null && queries.isNotEmpty) {
-      final latestQueryId = queries.first.resultId.value;
-      final current = _selectedQueryByDbSession[selectedDbSession.id.value];
-      selectedQueryId = current != null && queries.any((query) => query.resultId.value == current)
-          ? current
-          : latestQueryId;
-      _selectedQueryByDbSession[selectedDbSession.id.value] = selectedQueryId;
-    } else if (selectedDbSession != null) {
-      _selectedQueryByDbSession.remove(selectedDbSession.id.value);
-    }
-
+    final selectedQueryId = sidePanel.selectedQueryId;
     SQLResultDetailModel? selectedQuery;
     if (selectedQueryId != null) {
       for (final query in queries) {
@@ -567,7 +516,14 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
           ),
           const PixelDivider(),
           Expanded(
-            child: _buildResultSection(context, l10n, selectedDbSession, selectedQuery),
+            child: _buildResultSection(
+              context,
+              l10n,
+              selectedDbSession,
+              selectedQuery,
+              sidePanel,
+              sidePanelServices,
+            ),
           ),
         ],
       ),
@@ -678,38 +634,15 @@ class _DbSessionTile extends StatelessWidget {
 }
 
 /// 只读 SQL 预览，直接占满所在区域并保留行号与语法高亮。
-class _ReadOnlySqlView extends StatefulWidget {
-  final String sql;
+class _ReadOnlySqlView extends StatelessWidget {
+  final AISqlPreviewController controller;
   final DatabaseType dbType;
 
-  const _ReadOnlySqlView({required this.sql, required this.dbType});
-
-  @override
-  State<_ReadOnlySqlView> createState() => _ReadOnlySqlViewState();
-}
-
-class _ReadOnlySqlViewState extends State<_ReadOnlySqlView> {
-  late final SqlEditorController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = SqlEditorController(text: widget.sql, dialectType: widget.dbType.dialectType);
-  }
-
-  @override
-  void didUpdateWidget(covariant _ReadOnlySqlView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.sql != widget.sql) {
-      _controller.setInitialText(widget.sql);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  const _ReadOnlySqlView({
+    super.key,
+    required this.controller,
+    required this.dbType,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -723,8 +656,10 @@ class _ReadOnlySqlViewState extends State<_ReadOnlySqlView> {
       ),
     );
     return SqlEditor(
-      controller: _controller,
-      dialect: widget.dbType.dialectType,
+      controller: controller.editorController,
+      scrollController: controller.verticalScrollController,
+      horizontalScrollController: controller.horizontalScrollController,
+      dialect: dbType.dialectType,
       autofocus: false,
       autocompleteSymbols: false,
       readOnly: true,

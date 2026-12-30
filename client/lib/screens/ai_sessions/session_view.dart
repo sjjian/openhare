@@ -11,6 +11,7 @@ import 'package:client/screens/ai_agent/message_tool.dart';
 import 'package:client/screens/ai_agent/message_user.dart';
 import 'package:client/screens/ai_agent/widget_view.dart';
 import 'package:client/services/ai/agent.dart';
+import 'package:client/services/ai/session_controller.dart';
 import 'package:client/services/ai/widget.dart';
 import 'package:client/services/instances/instances.dart';
 import 'package:client/widgets/button.dart';
@@ -126,18 +127,47 @@ class AISessionView extends ConsumerStatefulWidget {
 }
 
 class _AISessionViewState extends ConsumerState<AISessionView> {
-  final MentionTextEditingController _inputController = MentionTextEditingController();
+  late AISessionController _sessionController;
   final TextEditingController _modelSearchController = TextEditingController();
   final TextEditingController _mentionSearchController = TextEditingController();
-  final ChatScrollController _scrollController = ChatScrollController();
-  final List<LlmImage> _pendingImages = [];
+
+  AIInputController get _inputController => _sessionController.inputController;
+  ChatScrollController get _scrollController => _sessionController.chatScrollController;
+  MentionTextEditingController get _textController => _inputController.textController;
+
+  @override
+  void initState() {
+    super.initState();
+    _attachSession(widget.detail.sessionId);
+  }
+
+  @override
+  void didUpdateWidget(covariant AISessionView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.detail.sessionId != widget.detail.sessionId) {
+      _detachSession();
+      _attachSession(widget.detail.sessionId);
+    }
+  }
+
+  void _attachSession(AISessionId sessionId) {
+    _sessionController = AISessionController.getSessionController(sessionId);
+    _inputController.addListener(_onInputChanged);
+  }
+
+  void _detachSession() {
+    _inputController.removeListener(_onInputChanged);
+  }
+
+  void _onInputChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
-    _inputController.dispose();
+    _detachSession();
     _modelSearchController.dispose();
     _mentionSearchController.dispose();
-    _scrollController.dispose();
     super.dispose();
   }
 
@@ -248,17 +278,17 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
     final vision = widget.detail.llmAgents.lastUsedLLMAgent?.setting.vision ?? false;
     final images = await pickAIImages(context, vision: vision);
     if (!mounted || images.isEmpty) return;
-    setState(() => _pendingImages.addAll(images));
+    _inputController.addImages(images);
     ref.read(aIAgentServiceProvider.notifier).clearError(widget.detail.sessionId);
   }
 
   void _removePendingImage(LlmImage image) {
-    setState(() => _pendingImages.removeWhere((item) => item.id == image.id));
+    _inputController.removeImage(image);
   }
 
   Future<void> _sendMessage() async {
-    final text = _inputController.displayText;
-    final pendingImages = List<LlmImage>.of(_pendingImages);
+    final text = _textController.displayText;
+    final pendingImages = List<LlmImage>.of(_inputController.pendingImages);
     if (text.trim().isEmpty && pendingImages.isEmpty) return;
     final agent = widget.detail.llmAgents.lastUsedLLMAgent;
     if (agent == null) return;
@@ -271,13 +301,10 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
       return;
     }
     final names = [
-      for (final segment in _inputController.segments.whereType<MentionSegment>()) segment.label,
+      for (final segment in _textController.segments.whereType<MentionSegment>()) segment.label,
     ];
     final message = AgentUserMessage(text: text, images: pendingImages);
-    _inputController.clear();
-    if (pendingImages.isNotEmpty) {
-      setState(() => _pendingImages.clear());
-    }
+    _inputController.clearDraft();
     await ref
         .read(aIAgentServiceProvider.notifier)
         .chat(
@@ -454,11 +481,11 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
                   sessionId: widget.detail.sessionId,
                   session: widget.detail.session,
                   agent: agent,
-                  pendingImages: _pendingImages,
+                  pendingImages: _inputController.pendingImages,
                   onRemoveImage: _removePendingImage,
                   onPickImages: _pickImages,
                   llmAgents: widget.detail.llmAgents,
-                  controller: _inputController,
+                  controller: _textController,
                   modelSearchTextController: _modelSearchController,
                   mentionSearchController: _mentionSearchController,
                   mentionCandidatesBuilder: _mentionCandidates,

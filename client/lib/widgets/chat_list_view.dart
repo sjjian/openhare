@@ -9,7 +9,7 @@ import 'package:flutter/scheduler.dart';
 
 /// 聊天列表自动滚动控制器
 class ChatScrollController extends ChangeNotifier {
-  final KeepOffestScrollController _scrollController = KeepOffestScrollController();
+  late final KeepOffestScrollController _scrollController;
   final GlobalKey bottomAnchorKey = GlobalKey();
   static const int _maxEnsureVisibleAttempts = 4;
   static const Duration _resumeAutoScrollDelay = Duration(milliseconds: 200);
@@ -17,6 +17,15 @@ class ChatScrollController extends ChangeNotifier {
 
   // 是否允许后续消息更新继续自动吸底。
   bool _autoScrollEnabled = true;
+
+  bool get autoScrollEnabled => _autoScrollEnabled;
+
+  ChatScrollController() {
+    _scrollController = KeepOffestScrollController(
+      shouldRestoreOffset: () => !_autoScrollEnabled,
+      onAfterAttach: _onScrollControllerAttached,
+    );
+  }
 
   // 回到底部后，如果一段时间未再收到新的滚动请求，则恢复自动吸底。
   Timer? _resumeAutoScrollTimer;
@@ -38,6 +47,17 @@ class ChatScrollController extends ChangeNotifier {
     _resumeAutoScrollTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// 控制器被新的聊天列表重新挂载后，按离开时的滚动状态恢复。
+  void _onScrollControllerAttached() {
+    if (_autoScrollEnabled) {
+      _scheduleJumpToBottom();
+      return;
+    }
+    if (_syncGoToBottomButtonVisibility(notify: false)) {
+      notifyListeners();
+    }
   }
 
   bool onScrollNotification(ScrollNotification notification) {

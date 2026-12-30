@@ -4,7 +4,9 @@ import 'package:client/repositories/ai/session.dart';
 import 'package:client/services/ai/agent.dart';
 import 'package:client/services/ai/ai_config.dart';
 import 'package:client/services/ai/db_session.dart';
+import 'package:client/services/ai/session_controller.dart';
 import 'package:client/services/ai/session_drawer.dart';
+import 'package:client/services/ai/side_panel.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'sessions.g.dart';
@@ -180,6 +182,8 @@ class AISessionsService extends _$AISessionsService {
     }
     await repo.deleteSession(sessionId);
     ref.invalidate(aISessionDrawerServicesProvider(sessionId));
+    ref.invalidate(aISidePanelServicesProvider(sessionId));
+    AISessionController.removeSessionController(sessionId);
     if (_sessionListIds.isEmpty) {
       _newSessionInternal();
     }
