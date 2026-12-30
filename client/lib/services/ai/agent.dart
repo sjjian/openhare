@@ -24,7 +24,7 @@ part 'agent.g.dart';
 class _PendingApproval {
   _PendingApproval(this.request);
 
-  final AIPermissionApprovalRequestModel request;
+  final AIAgentApprovalModel request;
   final Completer<bool> completer = Completer<bool>();
 }
 
@@ -98,13 +98,13 @@ class AIAgentService extends _$AIAgentService {
     _notifyInteraction();
   }
 
-  AIPermissionApprovalRequestModel? _currentApproval(AISessionId sessionId) {
+  AIAgentApprovalModel? _currentApproval(AISessionId sessionId) {
     final queue = _approvals[sessionId];
     if (queue == null || queue.isEmpty) return null;
     return queue.first.request;
   }
 
-  Future<bool> _askApproval(AISessionId sessionId, AIPermissionApprovalRequestModel request) async {
+  Future<bool> _askApproval(AISessionId sessionId, AIAgentApprovalModel request) async {
     final queue = _approvals.putIfAbsent(sessionId, () => Queue<_PendingApproval>());
     final pending = _PendingApproval(request);
     queue.add(pending);
@@ -124,7 +124,7 @@ class AIAgentService extends _$AIAgentService {
     final queue = _approvals[sessionId];
     if (queue == null || queue.isEmpty) return;
     final first = queue.first;
-    if (requestId != null && first.request.id != requestId) return;
+    if (requestId != null && first.request.permission.id != requestId) return;
     if (!first.completer.isCompleted) first.completer.complete(approved);
   }
 
@@ -239,9 +239,10 @@ class AIAgentService extends _$AIAgentService {
       for (final tool in kAITools)
         buildAgentTool(
           tool: tool,
-          execute: (name, params) => executeTool(
-            name: name,
+          execute: (call, params) => executeTool(
+            name: call.name,
             params: params,
+            toolCall: call,
             sessionId: sessionId,
             permissions: _sessions.requireSession(sessionId).permissions,
             requestApproval: (request) => _askApproval(sessionId, request),
@@ -258,6 +259,7 @@ class AIAgentService extends _$AIAgentService {
     required Map<String, Object?> params,
     required AISessionId sessionId,
     required AIPermissionPolicyModel permissions,
+    LlmToolCall? toolCall,
     AIPermissionMode permissionMode = AIPermissionMode.interactive,
     AIToolApprovalHandler? requestApproval,
     AskQuestionHandler? askQuestion,
@@ -269,6 +271,7 @@ class AIAgentService extends _$AIAgentService {
       params: params,
       sessionId: sessionId,
       permissions: permissions,
+      toolCall: toolCall,
       permissionMode: permissionMode,
       requestApproval: requestApproval,
       askQuestion: askQuestion,

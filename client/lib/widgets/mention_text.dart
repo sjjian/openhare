@@ -576,6 +576,15 @@ class MentionTextField extends StatefulWidget {
   /// 可选：输入框上方浮窗的标题区域。
   final Widget? mentionOverlayHeader;
 
+  /// 可选：浮窗内搜索框控制器；文本变化时重新加载候选，关闭浮窗时清空。
+  final TextEditingController? mentionSearchController;
+
+  /// 可选：候选需要强制刷新的通知（例如新增数据源后）。
+  final Listenable? mentionRefreshListenable;
+
+  /// 可选：保留浮窗但暂无候选时的空状态内容。
+  final Widget? mentionOverlayEmpty;
+
   const MentionTextField({
     super.key,
     required this.controller,
@@ -597,6 +606,9 @@ class MentionTextField extends StatefulWidget {
     this.mentionOverlayLink,
     this.mentionOverlayAnchorKey,
     this.mentionOverlayHeader,
+    this.mentionSearchController,
+    this.mentionRefreshListenable,
+    this.mentionOverlayEmpty,
   });
 
   @override
@@ -612,8 +624,11 @@ class _MentionTextFieldState extends State<MentionTextField> {
   List<MentionCandidate> _candidates = [];
   late ValueNotifier<int> _selectedIndex;
   bool _overlayVisible = false;
+  bool _suppressFilterReload = false;
+  int _loadSerial = 0;
 
   bool get _useOverlay => widget.mentionCandidatesBuilder != null;
+  bool get _persistentOverlay => widget.mentionOverlayHeader != null;
 
   @override
   void initState() {
@@ -624,10 +639,25 @@ class _MentionTextFieldState extends State<MentionTextField> {
       _overlayController = OverlayPortalController();
       widget.controller.mentionState.addListener(_onMentionStateChanged);
     }
+    widget.mentionSearchController?.addListener(_onMentionFilterChanged);
+    widget.mentionRefreshListenable?.addListener(_onMentionFilterChanged);
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _effectiveFocusNode.requestFocus();
       });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MentionTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mentionSearchController != widget.mentionSearchController) {
+      oldWidget.mentionSearchController?.removeListener(_onMentionFilterChanged);
+      widget.mentionSearchController?.addListener(_onMentionFilterChanged);
+    }
+    if (oldWidget.mentionRefreshListenable != widget.mentionRefreshListenable) {
+      oldWidget.mentionRefreshListenable?.removeListener(_onMentionFilterChanged);
+      widget.mentionRefreshListenable?.addListener(_onMentionFilterChanged);
     }
   }
 
@@ -639,6 +669,8 @@ class _MentionTextFieldState extends State<MentionTextField> {
         _overlayController!.hide();
       }
     }
+    widget.mentionSearchController?.removeListener(_onMentionFilterChanged);
+    widget.mentionRefreshListenable?.removeListener(_onMentionFilterChanged);
     _selectedIndex.dispose();
     if (widget.focusNode == null) _focusNode.dispose();
     super.dispose();
@@ -655,12 +687,20 @@ class _MentionTextFieldState extends State<MentionTextField> {
     _loadCandidates(state.query);
   }
 
+  void _onMentionFilterChanged() {
+    if (_suppressFilterReload) return;
+    final state = widget.controller.mentionState.value;
+    if (state == null || !_overlayVisible) return;
+    _loadCandidates(state.query);
+  }
+
   Future<void> _loadCandidates(String query) async {
+    final serial = ++_loadSerial;
     final list = await widget.mentionCandidatesBuilder!(query);
-    if (!mounted) return;
+    if (!mounted || serial != _loadSerial) return;
     _candidates = list;
     _selectedIndex.value = 0;
-    if (_candidates.isNotEmpty) {
+    if (_candidates.isNotEmpty || _persistentOverlay) {
       _overlayVisible = true;
       _overlayController?.show();
     } else {
@@ -669,10 +709,17 @@ class _MentionTextFieldState extends State<MentionTextField> {
     setState(() {});
   }
 
-  void _hideOverlay() {
+  void _hideOverlay({bool clearSearch = true}) {
     _overlayVisible = false;
     if (_overlayController != null && _overlayController!.isShowing) {
       _overlayController!.hide();
+    }
+    if (!clearSearch) return;
+    final search = widget.mentionSearchController;
+    if (search != null && search.text.isNotEmpty) {
+      _suppressFilterReload = true;
+      search.clear();
+      _suppressFilterReload = false;
     }
   }
 
@@ -681,6 +728,7 @@ class _MentionTextFieldState extends State<MentionTextField> {
     final c = _candidates[_selectedIndex.value];
     widget.controller.insertMention(c.label);
     _hideOverlay();
+    _effectiveFocusNode.requestFocus();
     return true;
   }
 
@@ -868,6 +916,9 @@ class _MentionTextFieldState extends State<MentionTextField> {
   }
 
   Widget _buildCandidateList(BuildContext context, {required bool docked}) {
+    if (_candidates.isEmpty) {
+      return widget.mentionOverlayEmpty ?? const SizedBox.shrink();
+    }
     final query = widget.controller.mentionState.value?.query ?? '';
     final itemBuilder = widget.mentionItemBuilder ?? _defaultMentionItem;
     final theme = Theme.of(context);
@@ -909,6 +960,7 @@ class _MentionTextFieldState extends State<MentionTextField> {
     void onTap() {
       widget.controller.insertMention(candidate.label);
       _hideOverlay();
+      _effectiveFocusNode.requestFocus();
     }
 
     final content = Align(
@@ -928,14 +980,14 @@ class _MentionTextFieldState extends State<MentionTextField> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 1),
       child: Material(
-        color: selected ? surface : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        color: selected ? theme.colorScheme.primaryContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          hoverColor: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(6),
+          hoverColor: theme.colorScheme.surfaceContainerHigh,
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
+            constraints: const BoxConstraints(minHeight: 40),
             child: content,
           ),
         ),
@@ -955,7 +1007,7 @@ class _MentionTextFieldState extends State<MentionTextField> {
   }
 
   Widget _buildOverlay(BuildContext context) {
-    if (_candidates.isEmpty) return const SizedBox.shrink();
+    if (_candidates.isEmpty && !_persistentOverlay) return const SizedBox.shrink();
 
     if (widget.mentionOverlayLink != null && widget.mentionOverlayAnchorKey != null) {
       return FloatingPanelOverlay(

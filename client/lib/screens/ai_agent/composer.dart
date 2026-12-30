@@ -6,7 +6,10 @@ import 'package:client/models/ai_permission.dart';
 import 'package:client/models/ai_config.dart';
 import 'package:client/screens/ai_agent/ai_budget.dart';
 import 'package:client/screens/ai_agent/ai_image.dart';
+import 'package:client/screens/ai_agent/panel_header.dart';
 import 'package:client/screens/ai_agent/permission_ui.dart';
+import 'package:client/screens/instances/instance_add.dart';
+import 'package:client/screens/settings/llm_api_setting_dialog.dart';
 import 'package:client/services/ai/ai_config.dart';
 import 'package:client/services/ai/agent.dart';
 import 'package:client/services/ai/sessions.dart';
@@ -14,7 +17,6 @@ import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/floating_panel.dart';
 import 'package:client/widgets/mention_text.dart';
-import 'package:client/widgets/tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,6 +34,7 @@ class AIAgentComposerCard extends ConsumerStatefulWidget {
   final LLMAgentsModel llmAgents;
   final MentionTextEditingController controller;
   final TextEditingController modelSearchTextController;
+  final TextEditingController mentionSearchController;
   final MentionCandidatesBuilder mentionCandidatesBuilder;
   final MentionItemBuilder mentionItemBuilder;
   final List<Widget> toolbarLeading;
@@ -52,6 +55,7 @@ class AIAgentComposerCard extends ConsumerStatefulWidget {
     required this.llmAgents,
     required this.controller,
     required this.modelSearchTextController,
+    required this.mentionSearchController,
     required this.mentionCandidatesBuilder,
     required this.mentionItemBuilder,
     this.toolbarLeading = const [],
@@ -68,6 +72,7 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
   final LayerLink _floatingPanelLink = LayerLink();
   final GlobalKey _composerAnchorKey = GlobalKey();
   final OverlayPortalController _floatingPanelController = OverlayPortalController();
+  final ValueNotifier<int> _mentionRefresh = ValueNotifier(0);
   bool _floatingPanelShown = false;
 
   @override
@@ -88,6 +93,7 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
   @override
   void dispose() {
     widget.controller.removeListener(_onInputChanged);
+    _mentionRefresh.dispose();
     if (_floatingPanelShown && _floatingPanelController.isShowing) {
       _floatingPanelController.hide();
     }
@@ -122,6 +128,43 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
     setState(() {});
   }
 
+  Future<void> _openAddInstance() async {
+    await showAddInstanceDialog(context);
+    if (!mounted) return;
+    _mentionRefresh.value++;
+  }
+
+  Widget _buildMentionHeader(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingSmall, kSpacingSmall),
+      child: AIPanelHeader(
+        icon: Icons.storage_outlined,
+        title: l10n.ai_mention_db_resources,
+        subtitle: l10n.ai_mention_db_resources_hint,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _PanelSearchField(
+              fieldKey: const Key('ai-mention-search'),
+              controller: widget.mentionSearchController,
+              hintText: l10n.ai_mention_search_hint,
+            ),
+            const SizedBox(width: kSpacingTiny),
+            Semantics(
+              label: l10n.add_db_instance,
+              button: true,
+              child: RectangleIconButton.small(
+                icon: Icons.add,
+                onPressed: _openAddInstance,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   bool _hasInputContent() {
     final text = widget.controller.displayText;
     return text.trim().isNotEmpty || widget.pendingImages.isNotEmpty;
@@ -129,6 +172,9 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context)!;
     final services = ref.read(aIAgentServiceProvider.notifier);
     final contextTokens = widget.agent.contextTokens;
     final interaction = widget.agent;
@@ -205,17 +251,15 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
                   mentionItemBuilder: widget.mentionItemBuilder,
                   mentionOverlayLink: _floatingPanelLink,
                   mentionOverlayAnchorKey: _composerAnchorKey,
-                  mentionOverlayHeader: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      kSpacingSmall + kSpacingTiny,
-                      kSpacingSmall,
-                      kSpacingSmall,
-                      kSpacingTiny,
-                    ),
-                    child: Text(
-                      AppLocalizations.of(context)!.ai_mention_db_resources,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  mentionSearchController: widget.mentionSearchController,
+                  mentionRefreshListenable: _mentionRefresh,
+                  mentionOverlayHeader: _buildMentionHeader(context),
+                  mentionOverlayEmpty: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: kSpacingMedium),
+                    child: Center(
+                      child: Text(
+                        l10n.ai_mention_no_match,
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ),
                   ),
@@ -377,6 +421,57 @@ class _ComposerToolbarPill extends StatelessWidget {
   }
 }
 
+class _PanelSearchField extends StatelessWidget {
+  final Key? fieldKey;
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String>? onChanged;
+
+  const _PanelSearchField({
+    this.fieldKey,
+    required this.controller,
+    required this.hintText,
+    this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: scheme.outlineVariant),
+    );
+    return SizedBox(
+      width: 200,
+      height: 30,
+      child: TextField(
+        key: fieldKey,
+        controller: controller,
+        onChanged: onChanged,
+        style: theme.textTheme.bodySmall,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: hintText,
+          hintStyle: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          prefixIcon: Icon(Icons.search, size: kIconSizeSmall, color: scheme.onSurfaceVariant),
+          prefixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          isDense: true,
+          filled: true,
+          fillColor: scheme.surfaceContainerLowest,
+          contentPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: kSpacingTiny),
+          border: border,
+          enabledBorder: border,
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: scheme.primary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 模型选择器组件
 class ModelSelectorWidget extends ConsumerStatefulWidget {
   final LLMAgentsModel llmAgents;
@@ -423,6 +518,9 @@ class _ModelSelectorWidgetState extends ConsumerState<ModelSelectorWidget> {
     if (_overlayController.isShowing) {
       _overlayController.hide();
     }
+    if (widget.modelSearchTextController.text.isNotEmpty) {
+      widget.modelSearchTextController.clear();
+    }
   }
 
   void _onModelSearchChanged() {
@@ -442,6 +540,18 @@ class _ModelSelectorWidgetState extends ConsumerState<ModelSelectorWidget> {
     return llmAgents.lastUsedLLMAgent?.id == agent.id;
   }
 
+  void _openAddModelDialog() {
+    final l10n = AppLocalizations.of(context)!;
+    showLLMApiSettingDialog(
+      context,
+      l10n.create,
+      null,
+      (setting) {
+        ref.read(lLMAgentServiceProvider.notifier).create(setting);
+      },
+    );
+  }
+
   Widget _buildOverlay(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -451,103 +561,108 @@ class _ModelSelectorWidgetState extends ConsumerState<ModelSelectorWidget> {
       link: widget.floatingPanelLink,
       anchorKey: widget.floatingPanelAnchorKey,
       onDismiss: _hide,
-      child: Padding(
-        padding: const EdgeInsets.all(kSpacingSmall),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (agents.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: kSpacingSmall, horizontal: kSpacingTiny),
-                child: Text(
-                  l10n.display_msg_no_data,
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              )
-            else
-              Flexible(
-                child: ListView.builder(
-                  padding: EdgeInsets.zero,
-                  shrinkWrap: true,
-                  itemCount: agents.length,
-                  itemBuilder: (context, index) {
-                    final agent = agents[index];
-                    final selected = _isModelSelected(widget.llmAgents, agent);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          hoverColor: scheme.surfaceContainerLow,
-                          onTap: () {
-                            ref.read(lLMAgentServiceProvider.notifier).updateLastUsedLLMAgent(agent.id);
-                            _hide();
-                          },
-                          child: SizedBox(
-                            height: 32,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
-                              child: Row(
-                                children: [
-                                  // 如果agent是当前选中的模型，则显示选中状态
-                                  selected
-                                      ? const Icon(
-                                          Icons.check_circle,
-                                          size: kIconSizeSmall,
-                                          color: Colors.green,
-                                        )
-                                      : Icon(
-                                          Icons.circle_outlined,
-                                          size: kIconSizeSmall,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                  const SizedBox(width: kSpacingTiny),
-                                  Expanded(
-                                    child: TooltipText(text: agent.setting.name, style: theme.textTheme.bodySmall),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            const SizedBox(height: kSpacingSmall),
-            SearchBarTheme(
-              data: SearchBarThemeData(
-                textStyle: WidgetStatePropertyAll(theme.textTheme.bodySmall),
-                backgroundColor: WidgetStatePropertyAll(
-                  scheme.surfaceContainerLowest,
-                ), // 模型选择工具栏搜索框背景色
-                elevation: const WidgetStatePropertyAll(0),
-                constraints: const BoxConstraints(minHeight: 24),
-              ),
-              child: SearchBar(
-                side: WidgetStatePropertyAll(
-                  BorderSide(
-                    color: scheme.outlineVariant, // 模型选择工具栏搜索框边框颜色
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingSmall, kSpacingSmall),
+            child: AIPanelHeader(
+              icon: Icons.auto_awesome,
+              title: l10n.ai_model_picker_title,
+              subtitle: l10n.ai_model_picker_hint,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _PanelSearchField(
+                    fieldKey: const Key('ai-model-search'),
+                    controller: widget.modelSearchTextController,
+                    hintText: l10n.ai_model_search_hint,
+                    onChanged: (_) => _onModelSearchChanged(),
                   ),
-                ),
-                controller: widget.modelSearchTextController,
-                onChanged: (value) {
-                  _onModelSearchChanged();
-                },
-                trailing: const [
-                  Icon(
-                    Icons.search,
-                    size: kIconSizeSmall,
+                  const SizedBox(width: kSpacingTiny),
+                  Semantics(
+                    label: l10n.ai_add_model,
+                    button: true,
+                    child: RectangleIconButton.small(
+                      icon: Icons.add,
+                      onPressed: _openAddModelDialog,
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          Flexible(
+            child: agents.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      kSpacingSmall,
+                      kSpacingTiny,
+                      kSpacingSmall,
+                      kSpacingMedium,
+                    ),
+                    child: Center(
+                      child: Text(
+                        l10n.ai_model_no_match,
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(
+                      kSpacingTiny,
+                      0,
+                      kSpacingTiny,
+                      kSpacingTiny,
+                    ),
+                    shrinkWrap: true,
+                    itemCount: agents.length,
+                    itemBuilder: (context, index) {
+                      final agent = agents[index];
+                      final selected = _isModelSelected(widget.llmAgents, agent);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 1),
+                        child: Material(
+                          color: selected ? scheme.primaryContainer : Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            hoverColor: scheme.surfaceContainerHigh,
+                            onTap: () {
+                              ref.read(lLMAgentServiceProvider.notifier).updateLastUsedLLMAgent(agent.id);
+                              _hide();
+                            },
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 40),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
+                                child: Row(
+                                  children: [
+                                    if (selected)
+                                      Icon(Icons.check, size: kIconSizeSmall, color: scheme.primary)
+                                    else
+                                      const SizedBox(width: kIconSizeSmall),
+                                    const SizedBox(width: kSpacingTiny),
+                                    Expanded(
+                                      child: Text(
+                                        agent.setting.name,
+                                        style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -665,36 +780,10 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(kSpacingSmall),
-                    child: Icon(
-                      Icons.shield_outlined,
-                      size: 20,
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: kSpacingSmall),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(l10n.ai_permissions, style: theme.textTheme.titleMedium),
-                      Text(
-                        l10n.ai_permission_hint,
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            AIPanelHeader(
+              icon: Icons.shield_outlined,
+              title: l10n.ai_permissions,
+              subtitle: l10n.ai_permission_hint,
             ),
             const SizedBox(height: kSpacingSmall),
             for (final action in AIPermissionAction.values)

@@ -75,8 +75,8 @@ class AgentToolResult {
   final ToolResult result;
 }
 
-/// Receives the raw JSON string of tool-call arguments.
-typedef AgentToolExecute = Future<AgentToolResult> Function(String argumentsJson);
+/// Receives the full tool call made by the model, including its raw JSON arguments.
+typedef AgentToolExecute = Future<AgentToolResult> Function(LlmToolCall call);
 
 /// A callable capability exposed to the model.
 @immutable

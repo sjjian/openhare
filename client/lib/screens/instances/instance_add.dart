@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:collection/collection.dart';
-import 'package:go_router/go_router.dart';
 import 'package:sql_parser/parser.dart';
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/widgets/dialog.dart';
@@ -326,7 +325,7 @@ Future<void> showAddInstanceDialog(BuildContext context) async {
   );
 }
 
-void _addInstanceWizardSubmitAndClose(WidgetRef ref, BuildContext context, {required bool closeToList}) {
+void _addInstanceWizardSubmitAndClose(WidgetRef ref, BuildContext context) {
   if (!addInstanceController.validateForm()) {
     return;
   }
@@ -337,9 +336,6 @@ void _addInstanceWizardSubmitAndClose(WidgetRef ref, BuildContext context, {requ
     return;
   }
   Navigator.of(context).pop();
-  if (closeToList && context.mounted) {
-    GoRouter.of(context).go('/instances/list');
-  }
 }
 
 class _AddInstanceWizardDialog extends ConsumerStatefulWidget {
@@ -468,7 +464,7 @@ class _AddInstanceWizardStep2 extends ConsumerWidget {
         ),
         SizedBox(width: kSpacingSmall),
         FilledButton(
-          onPressed: () => _addInstanceWizardSubmitAndClose(ref, context, closeToList: true),
+          onPressed: () => _addInstanceWizardSubmitAndClose(ref, context),
           child: Text(l10n.submit),
         ),
       ],

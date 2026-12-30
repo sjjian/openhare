@@ -1,85 +1,62 @@
+import 'dart:convert';
+
 import 'package:ai_agent/ai_agent.dart';
-import 'package:client/models/ai_permission.dart';
-import 'package:client/models/ai_tools.dart';
 import 'package:client/l10n/app_localizations.dart';
+import 'package:client/models/ai_agent.dart';
+import 'package:client/models/ai_permission.dart';
+import 'package:client/models/ai_session.dart';
+import 'package:client/models/ai_tools.dart';
+import 'package:client/models/instances.dart';
+import 'package:client/screens/ai_agent/panel_header.dart';
+import 'package:client/screens/ai_agent/permission_ui.dart';
+import 'package:client/services/ai/db_session.dart';
+import 'package:client/services/instances/instances.dart';
+import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/divider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sql_editor/sql_editor.dart';
+import 'package:sql_parser/parser.dart';
 
 /// 对话内工具调用审批卡片
-class AIAgentApprovalCard extends StatelessWidget {
-  final AIPermissionApprovalRequestModel request;
+class AIAgentApprovalCard extends ConsumerWidget {
+  final AIAgentApprovalModel approval;
+  final AISessionId? sessionId;
   final ValueChanged<bool> onResolve;
 
   const AIAgentApprovalCard({
     super.key,
-    required this.request,
+    required this.approval,
+    this.sessionId,
     required this.onResolve,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final method = request.target ?? '';
-    final targetLabel = request.targetLabel?.trim() ?? '';
-    final preview = request.preview?.trim() ?? '';
-    final title = switch (method) {
-      'queries_run' =>
-        request.action == AIPermissionAction.delete ? l10n.ai_approval_run_dangerous_sql : l10n.ai_approval_run_sql,
-      'sessions_open' => l10n.ai_approval_open_session,
-      'sessions_close' => l10n.ai_approval_close_session,
-      'sessions_setSchema' => l10n.ai_approval_set_schema,
-      'instances_create' => l10n.ai_approval_create_instance,
-      'instances_update' => l10n.ai_approval_update_instance,
-      'instances_delete' => l10n.ai_approval_delete_instance,
-      _ => request.type.description,
-    };
+    final scheme = theme.colorScheme;
+    final permission = approval.permission;
+    final display = _resolveApprovalDisplay(context, ref, approval, sessionId);
     return Container(
       key: const Key('ai-approval-card'),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      padding: const EdgeInsets.fromLTRB(kSpacingMedium, kSpacingSmall, kSpacingSmall, kSpacingSmall),
+      padding: const EdgeInsets.all(kSpacingSmall),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Icon(Icons.shield_outlined, size: kIconSizeSmall, color: theme.colorScheme.primary),
-              const SizedBox(width: kSpacingTiny),
-              Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (targetLabel.isNotEmpty) ...[
-                const SizedBox(width: kSpacingSmall),
-                Flexible(
-                  child: Text(
-                    targetLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ],
+          AIPanelHeader(
+            icon: Icons.shield_outlined,
+            title: display.title,
+            subtitle: [
+              if (display.targetLabel?.isNotEmpty ?? false) display.targetLabel!,
+              aiPermissionActionLabel(l10n, permission.action),
+            ].join(' · '),
+            danger: display.danger,
           ),
-          const SizedBox(height: kSpacingSmall),
-          Text(
-            '$method · ${request.action.name}',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontFamily: 'monospace',
-            ),
-          ),
-          if (preview.isNotEmpty) ...[
+          if (display.previewText?.isNotEmpty ?? false) ...[
             const SizedBox(height: kSpacingSmall),
             Flexible(
               child: ConstrainedBox(
@@ -89,17 +66,30 @@ class AIAgentApprovalCard extends StatelessWidget {
                     width: double.infinity,
                     padding: const EdgeInsets.all(kSpacingSmall),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerLowest,
+                      color: scheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: theme.colorScheme.outlineVariant),
-                    ),
-                    child: SelectableText(
-                      preview,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        height: 1.4,
+                      border: Border.all(
+                        color: display.danger ? scheme.error.withValues(alpha: 0.35) : scheme.outlineVariant,
                       ),
                     ),
+                    child: display.previewKind == _ApprovalPreviewKind.sql
+                        ? SelectableText.rich(
+                            getSQLHighlightTextSpan(
+                              display.dialect ?? DialectType.mysql,
+                              display.previewText!,
+                              defalutStyle: theme.textTheme.bodySmall?.copyWith(
+                                fontFamily: 'monospace',
+                                height: 1.4,
+                              ),
+                            ),
+                          )
+                        : SelectableText(
+                            display.previewText!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontFamily: 'monospace',
+                              height: 1.4,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -109,14 +99,23 @@ class AIAgentApprovalCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              TextButton(
-                onPressed: () => onResolve(false),
-                child: Text(l10n.ai_tool_confirm_decline),
+              Semantics(
+                button: true,
+                label: l10n.ai_tool_confirm_decline,
+                child: RectangleIconButton.small(
+                  icon: Icons.close,
+                  iconColor: scheme.error,
+                  onPressed: () => onResolve(false),
+                ),
               ),
-              const SizedBox(width: kSpacingTiny),
-              FilledButton(
-                onPressed: () => onResolve(true),
-                child: Text(l10n.ai_tool_confirm_run),
+              Semantics(
+                button: true,
+                label: display.confirmLabel,
+                child: RectangleIconButton.small(
+                  icon: Icons.check,
+                  iconColor: Colors.green.shade600,
+                  onPressed: () => onResolve(true),
+                ),
               ),
             ],
           ),
@@ -124,6 +123,245 @@ class AIAgentApprovalCard extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _ApprovalPreviewKind { sql, json, text }
+
+class _ApprovalDisplay {
+  const _ApprovalDisplay({
+    required this.title,
+    required this.confirmLabel,
+    required this.previewKind,
+    required this.previewText,
+    required this.targetLabel,
+    required this.danger,
+    required this.dialect,
+  });
+
+  final String title;
+  final String confirmLabel;
+  final _ApprovalPreviewKind previewKind;
+  final String? previewText;
+  final String? targetLabel;
+  final bool danger;
+  final DialectType? dialect;
+}
+
+const int _approvalPreviewMaxChars = 4000;
+
+String _truncateApprovalText(String text) {
+  return text.length > _approvalPreviewMaxChars ? '${text.substring(0, _approvalPreviewMaxChars)}\n…' : text;
+}
+
+Map<String, Object?>? _decodeApprovalArguments(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty) return const {};
+  try {
+    final decoded = jsonDecode(text);
+    if (decoded is Map) {
+      return {for (final entry in decoded.entries) '${entry.key}': entry.value};
+    }
+    return {'value': decoded};
+  } catch (_) {
+    return null;
+  }
+}
+
+T? _parseApprovalInput<T>(
+  T Function(Map<String, dynamic>) fromJson,
+  Map<String, Object?>? args,
+) {
+  if (args == null) return null;
+  try {
+    return fromJson(Map<String, dynamic>.from(args));
+  } catch (_) {
+    return null;
+  }
+}
+
+String? _stringArg(Object? value) {
+  if (value == null) return null;
+  final text = '$value'.trim();
+  return text.isEmpty ? null : text;
+}
+
+Object? _redactApprovalValue(Object? value) {
+  if (value is Map) {
+    return {
+      for (final entry in value.entries)
+        '${entry.key}': '${entry.key}'.toLowerCase() == 'password' ? '***' : _redactApprovalValue(entry.value),
+    };
+  }
+  if (value is List) return [for (final item in value) _redactApprovalValue(item)];
+  return value;
+}
+
+AIDBSessionModel? _resolveApprovalDbSession(
+  WidgetRef ref,
+  AISessionId? aiSessionId,
+  String? publicSessionId,
+) {
+  if (aiSessionId == null || publicSessionId == null) return null;
+  try {
+    return ref.read(aIDBSessionsServiceProvider.notifier).dbSessionByPublicId(aiSessionId, publicSessionId);
+  } catch (_) {
+    return null;
+  }
+}
+
+String? _dbSessionLabel(AIDBSessionModel? session) {
+  if (session == null) return null;
+  final schema = session.schema?.toString().trim();
+  return [session.instanceName, if (schema != null && schema.isNotEmpty) schema].join(' / ');
+}
+
+String? _resolveInstanceLabel(WidgetRef ref, Object? raw) {
+  if (raw == null) return null;
+  final text = '$raw'.trim();
+  if (text.isEmpty) return null;
+  try {
+    final services = ref.read(instancesServicesProvider.notifier);
+    final numeric = raw is num ? raw.toInt() : int.tryParse(text);
+    final instance = numeric != null
+        ? services.getInstanceById(InstanceId(value: numeric))
+        : services.getInstanceByName(text);
+    if (instance != null) return instance.name;
+  } catch (_) {}
+  return text;
+}
+
+_ApprovalDisplay _resolveApprovalDisplay(
+  BuildContext context,
+  WidgetRef ref,
+  AIAgentApprovalModel approval,
+  AISessionId? sessionId,
+) {
+  final l10n = AppLocalizations.of(context)!;
+  final permission = approval.permission;
+  final toolCall = approval.toolCall;
+  final method = toolCall.name.trim().isNotEmpty ? toolCall.name.trim() : (permission.target ?? '');
+  final action = permission.action;
+  final danger = action == AIPermissionAction.delete;
+  final rawArgs = _decodeApprovalArguments(toolCall.arguments);
+  final params = rawArgs ?? const <String, Object?>{};
+  final title = switch (method) {
+    'queries_run' => danger ? l10n.ai_approval_run_dangerous_sql : l10n.ai_approval_run_sql,
+    'sessions_list' => l10n.ai_approval_list_sessions,
+    'sessions_get' => l10n.ai_approval_get_session,
+    'sessions_open' => l10n.ai_approval_open_session,
+    'sessions_close' => l10n.ai_approval_close_session,
+    'sessions_setSchema' => l10n.ai_approval_set_schema,
+    'queries_list' => l10n.ai_approval_list_queries,
+    'instances_list' => l10n.ai_approval_list_instances,
+    'instances_get' => l10n.ai_approval_get_instance,
+    'instances_create' => l10n.ai_approval_create_instance,
+    'instances_update' => l10n.ai_approval_update_instance,
+    'instances_delete' => l10n.ai_approval_delete_instance,
+    'ask' => l10n.ai_approval_ask,
+    'run_script' => l10n.ai_approval_run_script,
+    'show_widget' => l10n.ai_approval_show_widget,
+    _ => permission.type.description,
+  };
+  final confirmLabel = switch (method) {
+    'sessions_setSchema' || 'instances_update' => l10n.ai_tool_confirm_save,
+    'instances_create' => l10n.ai_tool_confirm_create,
+    'instances_delete' => l10n.ai_tool_confirm_delete,
+    _ when danger && method != 'queries_run' => l10n.ai_tool_confirm_delete,
+    _ => l10n.ai_tool_confirm_run,
+  };
+
+  String? targetLabel;
+  DialectType? dialect;
+  if (method.startsWith('sessions_') || method == 'queries_run' || method == 'queries_list') {
+    final publicSessionId =
+        switch (method) {
+          'sessions_get' => _parseApprovalInput(SessionsGetToolInputModel.fromJson, rawArgs)?.sessionId,
+          'sessions_close' => _parseApprovalInput(SessionsCloseToolInputModel.fromJson, rawArgs)?.sessionId,
+          'sessions_setSchema' => _parseApprovalInput(SessionsSetSchemaToolInputModel.fromJson, rawArgs)?.sessionId,
+          'queries_run' => _parseApprovalInput(QueriesRunToolInputModel.fromJson, rawArgs)?.sessionId,
+          'queries_list' => _parseApprovalInput(QueriesListToolInputModel.fromJson, rawArgs)?.sessionId,
+          _ => null,
+        } ??
+        _stringArg(params['sessionId']);
+    final dbSession = _resolveApprovalDbSession(ref, sessionId, _stringArg(publicSessionId));
+    if (dbSession != null) {
+      targetLabel = _dbSessionLabel(dbSession);
+      dialect = dbSession.dbType.dialectType;
+    } else if (method == 'sessions_open') {
+      final input = _parseApprovalInput(SessionsOpenToolInputModel.fromJson, rawArgs);
+      final rawInstance = input?.instance ?? params['instance'];
+      final schema = _stringArg(input?.schema ?? params['schema']);
+      final instanceLabel = _resolveInstanceLabel(ref, rawInstance);
+      targetLabel = instanceLabel != null ? [instanceLabel, if (schema != null) schema].join(' / ') : schema;
+    }
+  } else if (method.startsWith('instances_')) {
+    final targetId =
+        switch (method) {
+          'instances_get' => _parseApprovalInput(InstancesGetToolInputModel.fromJson, rawArgs)?.id,
+          'instances_update' => _parseApprovalInput(InstancesUpdateToolInputModel.fromJson, rawArgs)?.id,
+          'instances_delete' => _parseApprovalInput(InstancesDeleteToolInputModel.fromJson, rawArgs)?.id,
+          _ => null,
+        } ??
+        params['id'];
+    final targetName =
+        switch (method) {
+          'instances_create' => _parseApprovalInput(InstancesCreateToolInputModel.fromJson, rawArgs)?.name,
+          _ => null,
+        } ??
+        _stringArg(params['name']);
+    final instanceLabel = _resolveInstanceLabel(ref, targetId);
+    targetLabel = instanceLabel ?? targetName;
+  }
+
+  _ApprovalPreviewKind previewKind = _ApprovalPreviewKind.json;
+  String? previewText;
+  if (method == 'queries_run') {
+    final input = _parseApprovalInput(QueriesRunToolInputModel.fromJson, rawArgs);
+    final sql = (input?.sql ?? _stringArg(params['sql']))?.trim();
+    if (sql != null && sql.isNotEmpty) {
+      previewKind = _ApprovalPreviewKind.sql;
+      previewText = _truncateApprovalText(sql);
+      final publicSessionId = input?.sessionId ?? _stringArg(params['sessionId']);
+      dialect = _resolveApprovalDbSession(ref, sessionId, publicSessionId)?.dbType.dialectType ?? dialect;
+    }
+  } else if (method == 'run_script') {
+    final input = _parseApprovalInput(RunScriptToolInputModel.fromJson, rawArgs);
+    final source = (input?.source ?? _stringArg(params['source']))?.trim();
+    if (source != null && source.isNotEmpty) {
+      previewKind = _ApprovalPreviewKind.text;
+      previewText = _truncateApprovalText(source);
+    }
+  }
+
+  if (previewText == null) {
+    if (rawArgs == null) {
+      final raw = toolCall.arguments.trim();
+      if (raw.isNotEmpty) {
+        previewKind = _ApprovalPreviewKind.text;
+        previewText = _truncateApprovalText(raw);
+      }
+    } else if (params.isNotEmpty) {
+      try {
+        previewKind = _ApprovalPreviewKind.json;
+        previewText = _truncateApprovalText(
+          const JsonEncoder.withIndent('  ').convert(_redactApprovalValue(params)),
+        );
+      } catch (_) {
+        previewKind = _ApprovalPreviewKind.text;
+        previewText = _truncateApprovalText('$params');
+      }
+    }
+  }
+
+  return _ApprovalDisplay(
+    title: title,
+    confirmLabel: confirmLabel,
+    previewKind: previewKind,
+    previewText: previewText,
+    targetLabel: targetLabel,
+    danger: danger,
+    dialect: dialect,
+  );
 }
 
 /// Letter shown beside an option, A for the first.
@@ -275,12 +513,9 @@ class _AIAgentAskCardState extends State<AIAgentAskCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      Icon(Icons.chat_bubble_outline, size: kIconSizeSmall, color: scheme.primary),
-                      const SizedBox(width: kSpacingTiny),
-                      Text(l10n.ai_ask_title, style: theme.textTheme.titleSmall),
-                    ],
+                  AIPanelHeader(
+                    icon: Icons.chat_bubble_outline,
+                    title: l10n.ai_ask_title,
                   ),
                   const SizedBox(height: kSpacingSmall),
                   Text(
@@ -458,29 +693,20 @@ class AIAgentCompactCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return Container(
       key: const Key('ai-compact-card'),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      padding: const EdgeInsets.fromLTRB(kSpacingMedium, kSpacingSmall, kSpacingSmall, kSpacingSmall),
+      padding: const EdgeInsets.all(kSpacingSmall),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Icon(Icons.compress, size: kIconSizeSmall, color: theme.colorScheme.primary),
-              const SizedBox(width: kSpacingTiny),
-              Text(
-                l10n.ai_compact_title,
-                style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
+          AIPanelHeader(
+            icon: Icons.compress,
+            title: l10n.ai_compact_title,
           ),
           const SizedBox(height: kSpacingSmall),
           Text(l10n.ai_compact_body, style: theme.textTheme.bodySmall),
           const SizedBox(height: kSpacingSmall),
+          const PixelDivider(),
+          const SizedBox(height: kSpacingTiny),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [

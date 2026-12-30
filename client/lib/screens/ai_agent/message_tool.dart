@@ -3,13 +3,22 @@ import 'dart:convert';
 import 'package:ai_agent/ai_agent.dart';
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/screens/ai_agent/ai_error_text.dart';
+import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:flutter/material.dart';
+import 'package:re_highlight/languages/javascript.dart';
+import 'package:re_highlight/languages/json.dart';
+import 'package:re_highlight/re_highlight.dart';
+import 'package:re_highlight/styles/atom-one-dark.dart';
+import 'package:re_highlight/styles/atom-one-light.dart';
 
 /// 通用 tool 调用行：默认收起为 icon + 文案，点击后展开查看详情。
 ///
 /// Tool-specific structure lives in `toolResult.data` JSON and is rendered
 /// here without any typed result models.
+final Highlight _toolJsonHighlighter = Highlight()..registerLanguage('json', langJson);
+final Highlight _toolJsHighlighter = Highlight()..registerLanguage('javascript', langJavascript);
+
 class ToolCallWidget extends StatefulWidget {
   final AgentToolMessage message;
   final LlmToolCall? toolCall;
@@ -22,6 +31,7 @@ class ToolCallWidget extends StatefulWidget {
 
 class _ToolCallWidgetState extends State<ToolCallWidget> {
   bool _expanded = false;
+  bool _showInput = false;
 
   AgentToolMessage get message => widget.message;
 
@@ -41,19 +51,21 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
     return {'raw': raw};
   }
 
+  Map<String, Object?> _decodeArguments() {
+    final raw = widget.toolCall?.arguments;
+    if (raw == null || raw.trim().isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return {for (final entry in decoded.entries) '${entry.key}': entry.value};
+      return {'value': decoded};
+    } on FormatException {
+      return {'raw': raw};
+    }
+  }
+
   String _text(Map<String, Object?> data, String key) {
     final value = data[key];
     return value is String ? value.trim() : '';
-  }
-
-  String _formatValue(Object? value) {
-    if (value == null) return '';
-    if (value is String) return value;
-    try {
-      return const JsonEncoder.withIndent('  ').convert(value);
-    } catch (_) {
-      return '$value';
-    }
   }
 
   String _runScriptSource(Map<String, Object?> data) {
@@ -83,11 +95,6 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
 
   IconData _kindIcon() {
     if (_kind == 'run_script') return Icons.terminal;
-    if (_kind == 'ask') return Icons.question_answer_outlined;
-    if (_kind == 'show_widget') return Icons.widgets_outlined;
-    if (_kind.startsWith('queries_')) return Icons.table_chart_outlined;
-    if (_kind.startsWith('sessions_')) return Icons.storage_outlined;
-    if (_kind.startsWith('instances_')) return Icons.dns_outlined;
     return Icons.build_outlined;
   }
 
@@ -127,7 +134,78 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
     );
   }
 
-  Widget _buildDataBody(BuildContext context, Map<String, Object?> data) {
+  TextSpan _highlightCodeSpan(
+    String text,
+    TextStyle? baseStyle,
+    Brightness brightness, {
+    required Highlight highlighter,
+    required String language,
+  }) {
+    final result = highlighter.highlight(code: text, language: language);
+    final renderer = TextSpanRenderer(
+      baseStyle,
+      brightness == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
+    );
+    result.render(renderer);
+    final span = renderer.span;
+    if (span == null) return TextSpan(text: text, style: baseStyle);
+    return TextSpan(style: baseStyle, children: [span]);
+  }
+
+  String _encodeJsonValue(Object? value) {
+    try {
+      return const JsonEncoder.withIndent('  ').convert(value);
+    } catch (_) {
+      return '$value';
+    }
+  }
+
+  Widget _sectionJson(BuildContext context, Object? value) {
+    final theme = Theme.of(context);
+    final baseStyle = theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', height: 1.4);
+    final text = _encodeJsonValue(value);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: kSpacingTiny),
+      child: SelectableText.rich(
+        _highlightCodeSpan(
+          text,
+          baseStyle,
+          theme.brightness,
+          highlighter: _toolJsonHighlighter,
+          language: 'json',
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionJsCode(BuildContext context, String source) {
+    final theme = Theme.of(context);
+    final baseStyle = theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', height: 1.4);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: kSpacingTiny),
+      child: SelectableText.rich(
+        _highlightCodeSpan(
+          source,
+          baseStyle,
+          theme.brightness,
+          highlighter: _toolJsHighlighter,
+          language: 'javascript',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInputBody(BuildContext context, Map<String, Object?> data) {
+    if (_kind == 'run_script') {
+      final source = _runScriptSource(data);
+      if (source.isNotEmpty) return _sectionJsCode(context, source);
+    }
+    final args = _decodeArguments();
+    if (args.isEmpty) return _sectionText(context, '{}', mono: true);
+    return _sectionJson(context, args);
+  }
+
+  Widget _buildOutputBody(BuildContext context, Map<String, Object?> data) {
     final l10n = AppLocalizations.of(context)!;
     final error = aiToolErrorText(context, data);
     if (_status != ToolResultStatus.ok && (data['error'] != null || data['message'] != null)) {
@@ -152,17 +230,11 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
       );
     }
     if (_kind == 'run_script') {
-      final source = _runScriptSource(data);
+      final value = data['value'];
+      if (value != null) return _sectionJson(context, value);
       final summary = _text(data, 'summary');
-      final value = _formatValue(data['value']);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (source.isNotEmpty) _sectionText(context, source, mono: true),
-          if (value.isNotEmpty) _sectionText(context, value, mono: true),
-          if (source.isEmpty && value.isEmpty && summary.isNotEmpty) _sectionText(context, summary),
-        ],
-      );
+      if (summary.isNotEmpty) return _sectionText(context, summary);
+      return _sectionJson(context, data);
     }
     final summary = _text(data, 'summary');
     final hasPayload = data.entries.any((entry) => entry.key != 'summary' && entry.value != null);
@@ -170,7 +242,7 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (summary.isNotEmpty) _sectionText(context, summary),
-        if (hasPayload) _sectionText(context, _formatValue(data), mono: true),
+        if (hasPayload) _sectionJson(context, data),
       ],
     );
   }
@@ -228,9 +300,25 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingSmall, 0),
-            child: Text(
-              _title(context),
-              style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _title(context),
+                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                RectangleIconButton(
+                  tooltip: AppLocalizations.of(context)!.ai_tool_switch_input_output,
+                  icon: Icons.swap_horiz_rounded,
+                  size: kIconButtonSizeTiny,
+                  iconSize: kIconSizeSmall,
+                  padding: 2,
+                  iconColor: scheme.onSurfaceVariant,
+                  onPressed: () => setState(() => _showInput = !_showInput),
+                ),
+              ],
             ),
           ),
           ConstrainedBox(
@@ -238,7 +326,7 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
             child: SingleChildScrollView(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingSmall, kSpacingTiny),
-                child: _buildDataBody(context, data),
+                child: _showInput ? _buildInputBody(context, data) : _buildOutputBody(context, data),
               ),
             ),
           ),

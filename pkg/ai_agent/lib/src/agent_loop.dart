@@ -291,7 +291,7 @@ class AgentLoop {
       }
       AgentToolResult result;
       try {
-        result = await tool.execute(call.arguments);
+        result = await tool.execute(call);
       } catch (error) {
         result = AgentToolResult.failed('$error', kind: call.name);
       }

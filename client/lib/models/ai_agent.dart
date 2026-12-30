@@ -90,6 +90,16 @@ abstract class AIAgentErrorModel with _$AIAgentErrorModel {
   }) = _AIAgentErrorModel;
 }
 
+/// One pending tool approval: generic permission request plus the original
+/// tool call that triggered it. The UI derives presentation from [toolCall].
+@freezed
+abstract class AIAgentApprovalModel with _$AIAgentApprovalModel {
+  const factory AIAgentApprovalModel({
+    required AIPermissionApprovalRequestModel permission,
+    required LlmToolCall toolCall,
+  }) = _AIAgentApprovalModel;
+}
+
 /// Service-level read model of one AI session's agent.
 ///
 /// Combines [AIAgentRuntimeModel] from the repository with service-owned
@@ -105,7 +115,7 @@ abstract class AIAgentModel with _$AIAgentModel {
     @Default([]) List<AgentMessage> messages,
     @Default(false) bool busy,
     @Default(0) int contextTokens,
-    AIPermissionApprovalRequestModel? approval,
+    AIAgentApprovalModel? approval,
     @Default(false) bool compactPrompt,
     @Default(false) bool hasPendingQuestion,
     AIAgentErrorModel? error,

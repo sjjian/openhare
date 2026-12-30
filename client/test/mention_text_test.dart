@@ -1178,4 +1178,75 @@ void main() {
   });
 
   // 光标移动/方向键行为由 Flutter 原生 TextField/EditableText 负责，此处不再做 controller 级别的定制测试。
+  testWidgets('浮窗带 header 时无候选仍保持显示并展示空状态', (WidgetTester tester) async {
+    final controller = MentionTextEditingController(text: '');
+    final link = LayerLink();
+    final anchorKey = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CompositedTransformTarget(
+            key: anchorKey,
+            link: link,
+            child: MentionTextField(
+              controller: controller,
+              mentionCandidatesBuilder: (_) => const <MentionCandidate>[],
+              mentionOverlayLink: link,
+              mentionOverlayAnchorKey: anchorKey,
+              mentionOverlayHeader: const Text('HEADER'),
+              mentionOverlayEmpty: const Text('EMPTY'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('HEADER'), findsOneWidget);
+    expect(find.text('EMPTY'), findsOneWidget);
+  });
+
+  testWidgets('搜索文本变化会刷新候选，关闭浮窗时清空搜索', (WidgetTester tester) async {
+    final controller = MentionTextEditingController(text: '');
+    final searchController = TextEditingController();
+    FutureOr<List<MentionCandidate>> candidates(String query) {
+      return [MentionCandidate(label: searchController.text.contains('foo') ? 'foo-db' : 'bar-db')];
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MentionTextField(
+            controller: controller,
+            mentionSearchController: searchController,
+            mentionCandidatesBuilder: candidates,
+            mentionOverlayHeader: const Text('HEADER'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('bar-db'), findsOneWidget);
+
+    searchController.text = 'foo';
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('foo-db'), findsOneWidget);
+    expect(find.text('bar-db'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text('HEADER'), findsNothing);
+    expect(searchController.text, isEmpty);
+  });
 }

@@ -282,10 +282,6 @@ abstract class AIPermissionApprovalRequestModel with _$AIPermissionApprovalReque
 
     /// 可选的具体目标，例如工具名。
     String? target,
-
-    /// 审批 UI 展示信息。
-    String? targetLabel,
-    String? preview,
   }) = _AIPermissionApprovalRequestModel;
 }
 

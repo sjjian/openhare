@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ai_agent/ai_agent.dart';
+import 'package:client/models/ai_agent.dart';
 import 'package:client/models/ai_permission.dart';
 import 'package:client/models/ai_session.dart';
 import 'package:client/models/ai_tools.dart';
@@ -321,15 +322,23 @@ class RunScriptTool extends AITool {
 
 AgentTool buildAgentTool({
   required AITool tool,
-  required Future<Object?> Function(String name, Map<String, Object?> params) execute,
+  required Future<Object?> Function(LlmToolCall call, Map<String, Object?> params) execute,
 }) {
   return AgentTool(
     definition: tool.definition,
     validator: tool.validateArguments,
-    execute: (argumentsJson) async {
-      final params = decodeToolArgs(argumentsJson) ?? const <String, Object?>{};
+    execute: (call) async {
+      final params = decodeToolArgs(call.arguments);
+      if (params == null) {
+        final data = jsonEncode({
+          'ok': false,
+          'error': 'Invalid tool arguments: expected a valid JSON object.',
+          'errorCode': 'invalid_arguments',
+        });
+        return AgentToolResult(result: ToolResult.failed(tool.name, data: data));
+      }
       try {
-        final value = await execute(tool.name, params);
+        final value = await execute(call, params);
         return AgentToolResult(result: tool.buildToolResult(value));
       } on ScriptCallException catch (error) {
         final data = jsonEncode({
@@ -405,6 +414,13 @@ class ShowWidgetTool extends AITool {
 
   @override
   bool get exposeToMcp => false;
+
+  @override
+  bool validateArguments(String argumentsJson) {
+    final args = decodeToolArgs(argumentsJson);
+    if (args == null) return false;
+    return asStringKeyMap(args['root']) != null;
+  }
 
   @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
@@ -596,91 +612,18 @@ class AISandboxRuntime {
 }
 
 AIPermissionApprovalRequestModel _buildApprovalRequest({
-  required AIToolContext context,
   required String toolName,
   required AIPermissionAction action,
-  required Map<String, Object?> params,
 }) {
   return AIPermissionApprovalRequestModel(
     id: const Uuid().v4(),
     type: AIPermissionTypes.toolCall,
     action: action,
     target: toolName,
-    targetLabel: _approvalTargetLabel(context, toolName, params),
-    preview: _approvalPreview(params),
   );
 }
 
-Object? _redactApprovalValue(Object? value) {
-  if (value is Map) {
-    return {
-      for (final entry in value.entries)
-        '${entry.key}': '${entry.key}'.toLowerCase() == 'password' ? '***' : _redactApprovalValue(entry.value),
-    };
-  }
-  if (value is List) return [for (final item in value) _redactApprovalValue(item)];
-  return value;
-}
-
-Map<String, Object?> _redactedApprovalParams(Map<String, Object?> params) {
-  final redacted = _redactApprovalValue(params);
-  return redacted is Map ? Map<String, Object?>.from(redacted) : params;
-}
-
-String? _approvalPreview(Map<String, Object?> params) {
-  final safeParams = _redactedApprovalParams(params);
-  final sql = _optionalParamString(safeParams, 'sql');
-  if (sql != null) return sql;
-  final patch = safeParams['patch'];
-  if (patch is Map) return const JsonEncoder.withIndent('  ').convert(patch);
-  if (safeParams.isEmpty) return null;
-  try {
-    final encoded = const JsonEncoder.withIndent('  ').convert(safeParams);
-    return encoded.length > 4000 ? '${encoded.substring(0, 4000)}\n…' : encoded;
-  } catch (_) {
-    return null;
-  }
-}
-
-String? _approvalTargetLabel(
-  AIToolContext context,
-  String toolName,
-  Map<String, Object?> params,
-) {
-  try {
-    if (toolName.startsWith('sessions_') || toolName == 'queries_run' || toolName == 'queries_list') {
-      final publicSessionId = _optionalParamString(params, 'sessionId');
-      if (publicSessionId != null) {
-        final session = context.dbSessions.dbSessionByPublicId(context.sessionId, publicSessionId);
-        if (session != null) {
-          return [session.instanceName, if (session.schema != null) session.schema!.toString()].join(' / ');
-        }
-      }
-      if (toolName == 'sessions_open') {
-        final instance = _findInstance(context.instances, params['instance']);
-        return instance?.name;
-      }
-    }
-    if (toolName.startsWith('instances_')) {
-      final id = params['id'];
-      if (id != null) {
-        final instance = _findInstance(context.instances, id);
-        if (instance != null) return instance.name;
-      }
-      return params['name']?.toString();
-    }
-  } catch (_) {}
-  return null;
-}
-
-String? _optionalParamString(Map<String, Object?> params, String key) {
-  final value = params[key];
-  if (value == null) return null;
-  final text = '$value'.trim();
-  return text.isEmpty ? null : text;
-}
-
-typedef AIToolApprovalHandler = Future<bool> Function(AIPermissionApprovalRequestModel request);
+typedef AIToolApprovalHandler = Future<bool> Function(AIAgentApprovalModel request);
 
 /// Runtime context injected into one tool validation/execution.
 class AIToolContext {
@@ -691,6 +634,7 @@ class AIToolContext {
     required this.dbSessions,
     required this.instances,
     required this.permissionRepo,
+    this.toolCall,
     this.requestApproval,
     this.askQuestion,
     this.runScript,
@@ -703,6 +647,7 @@ class AIToolContext {
   final AIDBSessionsService dbSessions;
   final InstancesServices instances;
   final AIPermissionRepo permissionRepo;
+  final LlmToolCall? toolCall;
   final AIToolApprovalHandler? requestApproval;
   final AskQuestionHandler? askQuestion;
   final Future<ScriptRunResult> Function(String source)? runScript;
@@ -779,18 +724,22 @@ abstract class AITool {
   ) async {
     final realAction = resolvePermissionAction(context, input);
     if (realAction == null) return;
+    final handler = context.requestApproval;
+    final toolCall = context.toolCall ?? LlmToolCall(id: '', name: name, arguments: jsonEncode(input));
     await context.permissionRepo.authorizeTool(
       toolName: name,
       action: realAction,
       permissions: context.permissions,
-      buildApprovalRequest: () => _buildApprovalRequest(
-        context: context,
-        toolName: name,
-        action: realAction,
-        params: input,
-      ),
+      buildApprovalRequest: () => _buildApprovalRequest(toolName: name, action: realAction),
       mode: context.permissionMode,
-      requestApproval: context.requestApproval,
+      requestApproval: handler == null
+          ? null
+          : (permission) => handler(
+              AIAgentApprovalModel(
+                permission: permission,
+                toolCall: toolCall,
+              ),
+            ),
     );
   }
 
@@ -985,9 +934,10 @@ class SessionsListTool extends AITool {
 
   @override
   String get description =>
-      'List opaque ids of database sessions opened in this AI session. '
+      'List database sessions opened in this AI session. '
       'Optional filters: instance (name or id), dbType, and limit (default 50, max 200). '
-      'Returns {sessionIds: [string], total, truncated}; pass a returned id verbatim and call sessions_get for details.';
+      'Returns {sessions: [{sessionId, instanceId, instanceName}], total, truncated}; '
+      'pass a returned sessionId verbatim to other session/query tools, or call sessions_get for details.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
@@ -1007,7 +957,7 @@ class SessionsListTool extends AITool {
         'description': 'Optional database type filter.',
       },
       'limit': _intProperty(
-        'Maximum number of ids to return (default 50, max 200).',
+        'Maximum number of sessions to return (default 50, max 200).',
         minimum: 1,
         maximum: 200,
         defaultValue: 50,
@@ -1031,11 +981,15 @@ class SessionsListTool extends AITool {
       }
       return true;
     }).toList()..sort((a, b) => a.id.value.compareTo(b.id.value));
-    final ids = [
-      for (final session in sessions.take(limit)) context.dbSessions.publicSessionId(context.sessionId, session.id),
-    ];
     return {
-      'sessionIds': ids,
+      'sessions': [
+        for (final session in sessions.take(limit))
+          {
+            'sessionId': context.dbSessions.publicSessionId(context.sessionId, session.id),
+            'instanceId': session.instanceId.value,
+            'instanceName': session.instanceName,
+          },
+      ],
       'total': sessions.length,
       'truncated': sessions.length > limit,
     };
@@ -1372,8 +1326,8 @@ class InstancesListTool extends AITool {
 
   @override
   String get description =>
-      'List ids of saved database instances. Optional filters: query (case-insensitive match on name/desc/host/file), '
-      'dbType and limit (default 50, max 200). Returns {instanceIds, total, truncated}; call instances_get for details.';
+      'List saved database instances with their ids and names. Optional filters: query (case-insensitive match on name/desc/host/file), '
+      'dbType and limit (default 50, max 200). Returns {instances: [{id, name}], total, truncated}; use a returned id or name directly, or call instances_get for full details.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
@@ -1418,7 +1372,9 @@ class InstancesListTool extends AITool {
       return true;
     }).toList()..sort((a, b) => a.id.value.compareTo(b.id.value));
     return {
-      'instanceIds': [for (final instance in filtered.take(limit)) instance.id.value],
+      'instances': [
+        for (final instance in filtered.take(limit)) {'id': instance.id.value, 'name': instance.name},
+      ],
       'total': filtered.length,
       'truncated': filtered.length > limit,
     };
@@ -1788,6 +1744,7 @@ Future<Object?> executeAITool({
   required AIDBSessionsService dbSessions,
   required InstancesServices instances,
   required AIPermissionRepo permissionRepo,
+  LlmToolCall? toolCall,
   AIPermissionMode permissionMode = AIPermissionMode.interactive,
   AIToolApprovalHandler? requestApproval,
   AskQuestionHandler? askQuestion,
@@ -1807,6 +1764,7 @@ Future<Object?> executeAITool({
     dbSessions: dbSessions,
     instances: instances,
     permissionRepo: permissionRepo,
+    toolCall: toolCall,
     requestApproval: requestApproval,
     askQuestion: askQuestion,
     runScript: runScript,

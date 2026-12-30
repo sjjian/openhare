@@ -44,6 +44,75 @@ List<AgentMessage> _displayMessages(List<AgentMessage> messages) {
   ];
 }
 
+class _AIChatGuide extends StatelessWidget {
+  const _AIChatGuide();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    Widget capability(IconData icon, String text) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: kSpacingTiny),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon, size: kIconSizeSmall, color: scheme.primary),
+            ),
+            const SizedBox(width: kSpacingSmall),
+            Expanded(
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface, height: 1.4),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.auto_awesome, size: kIconSizeMedium, color: scheme.primary),
+                const SizedBox(width: kSpacingSmall),
+                Text(l10n.ai_chat_guide_title, style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: kSpacingTiny),
+            Text(
+              l10n.ai_chat_guide_desc,
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
+            ),
+            const SizedBox(height: kSpacingMedium),
+            capability(Icons.dns_outlined, l10n.ai_chat_guide_capability_instances),
+            capability(Icons.storage_outlined, l10n.ai_chat_guide_capability_sessions),
+            capability(Icons.play_circle_outline_rounded, l10n.ai_chat_guide_capability_queries),
+            capability(Icons.terminal, l10n.ai_chat_guide_capability_scripts),
+            const SizedBox(height: kSpacingTiny),
+            Padding(
+              padding: const EdgeInsets.only(left: kIconSizeSmall + kSpacingSmall),
+              child: Text(
+                l10n.ai_chat_guide_hint,
+                style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class AISessionView extends ConsumerStatefulWidget {
   final AISessionDetailModel detail;
 
@@ -59,6 +128,7 @@ class AISessionView extends ConsumerStatefulWidget {
 class _AISessionViewState extends ConsumerState<AISessionView> {
   final MentionTextEditingController _inputController = MentionTextEditingController();
   final TextEditingController _modelSearchController = TextEditingController();
+  final TextEditingController _mentionSearchController = TextEditingController();
   final ChatScrollController _scrollController = ChatScrollController();
   final List<LlmImage> _pendingImages = [];
 
@@ -66,25 +136,64 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
   void dispose() {
     _inputController.dispose();
     _modelSearchController.dispose();
+    _mentionSearchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   List<MentionCandidate> _mentionCandidates(String query) {
     final q = query.trim().toLowerCase();
+    final search = _mentionSearchController.text.trim().toLowerCase();
     final instances = ref
         .read(instancesServicesProvider.notifier)
         .instances('', pageNumber: 1, pageSize: 200)
         .instances;
+    bool matches(String haystack, String needle) => needle.isEmpty || haystack.contains(needle);
     final matched = [
       for (final instance in instances)
-        if (q.isEmpty ||
-            instance.name.toLowerCase().contains(q) ||
-            instance.desc.toLowerCase().contains(q) ||
-            instance.dbType.name.toLowerCase().contains(q))
-          instance,
+        if (matches(instance.name.toLowerCase(), q) ||
+            matches(instance.desc.toLowerCase(), q) ||
+            matches(instance.dbType.name.toLowerCase(), q))
+          if (matches(instance.name.toLowerCase(), search) ||
+              matches(instance.desc.toLowerCase(), search) ||
+              matches(instance.dbType.name.toLowerCase(), search))
+            instance,
     ];
     return [for (final instance in matched.take(12)) MentionCandidate(label: instance.name)];
+  }
+
+  Widget _mentionName(BuildContext context, String name, String keyword) {
+    final theme = Theme.of(context);
+    final baseStyle = theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500);
+    if (keyword.isEmpty) {
+      return Text(name, style: baseStyle, maxLines: 1, overflow: TextOverflow.ellipsis);
+    }
+    final lowerName = name.toLowerCase();
+    final lowerKeyword = keyword.toLowerCase();
+    final spans = <InlineSpan>[];
+    var start = 0;
+    while (start < name.length) {
+      final index = lowerName.indexOf(lowerKeyword, start);
+      if (index < 0) {
+        spans.add(TextSpan(text: name.substring(start)));
+        break;
+      }
+      if (index > start) {
+        spans.add(TextSpan(text: name.substring(start, index)));
+      }
+      spans.add(
+        TextSpan(
+          text: name.substring(index, index + keyword.length),
+          style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
+        ),
+      );
+      start = index + keyword.length;
+    }
+    return Text.rich(
+      TextSpan(style: baseStyle, children: spans),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
   }
 
   Widget _mentionItemBuilder(BuildContext context, MentionCandidate candidate, String query) {
@@ -92,19 +201,31 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final desc = instance?.desc.trim() ?? '';
+    final queryText = query.trim();
+    final searchText = _mentionSearchController.text.trim();
+    final nameLower = candidate.label.toLowerCase();
+    final keyword = searchText.isNotEmpty && nameLower.contains(searchText.toLowerCase()) ? searchText : queryText;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
       child: Row(
         children: [
-          Icon(Icons.storage_outlined, size: kIconSizeSmall, color: scheme.onSurfaceVariant),
+          SizedBox(
+            width: kIconSizeMedium,
+            height: kIconSizeMedium,
+            child: instance == null
+                ? Icon(Icons.storage_outlined, size: kIconSizeSmall, color: scheme.onSurfaceVariant)
+                : Image.asset(
+                    connectionMetaMap[instance.dbType]!.logoAssertPath,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, _, _) =>
+                        Icon(Icons.storage_outlined, size: kIconSizeSmall, color: scheme.onSurfaceVariant),
+                  ),
+          ),
           const SizedBox(width: kSpacingSmall),
-          Flexible(
-            child: Text(
-              candidate.label,
-              style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 260),
+            child: _mentionName(context, candidate.label, keyword),
           ),
           if (desc.isNotEmpty) ...[
             const SizedBox(width: kSpacingSmall),
@@ -118,13 +239,6 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
             ),
           ] else
             const Spacer(),
-          if (instance != null) ...[
-            const SizedBox(width: kSpacingTiny),
-            Text(
-              instance.dbType.name,
-              style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
         ],
       ),
     );
@@ -260,7 +374,9 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
     final itemCount = displayMessages.length + (showWaiting ? 1 : 0);
     final widgetDisplay = resolveWidgetDisplay(displayMessages);
     final toolCallsById = <String, LlmToolCall>{};
-    for (final message in displayMessages) {
+    // Assistant messages with only tool calls are hidden from displayMessages,
+    // but their calls are still needed to render tool input details.
+    for (final message in widget.detail.messages) {
       if (message is AgentAssistantMessage) {
         for (final call in message.toolCalls) {
           if (call.id.isNotEmpty) toolCallsById[call.id] = call;
@@ -277,29 +393,31 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
           child: Column(
             children: [
               Expanded(
-                child: ChatListView(
-                  chatScrollController: _scrollController,
-                  itemCount: itemCount,
-                  bottomAnchorHeight: 80,
-                  itemBuilder: (context, index) {
-                    if (index >= displayMessages.length) {
-                      return _centeredContent(
-                        const AIWaitingIndicator(),
-                        horizontalPadding: horizontalPadding,
-                      );
-                    }
-                    return _centeredContent(
-                      _buildMessage(
-                        displayMessages[index],
-                        index,
-                        displayMessages.length,
-                        widgetDisplay,
-                        toolCallsById,
+                child: itemCount == 0
+                    ? _centeredContent(const _AIChatGuide(), horizontalPadding: horizontalPadding)
+                    : ChatListView(
+                        chatScrollController: _scrollController,
+                        itemCount: itemCount,
+                        bottomAnchorHeight: 80,
+                        itemBuilder: (context, index) {
+                          if (index >= displayMessages.length) {
+                            return _centeredContent(
+                              const AIWaitingIndicator(),
+                              horizontalPadding: horizontalPadding,
+                            );
+                          }
+                          return _centeredContent(
+                            _buildMessage(
+                              displayMessages[index],
+                              index,
+                              displayMessages.length,
+                              widgetDisplay,
+                              toolCallsById,
+                            ),
+                            horizontalPadding: horizontalPadding,
+                          );
+                        },
                       ),
-                      horizontalPadding: horizontalPadding,
-                    );
-                  },
-                ),
               ),
               if (error != null)
                 _centeredContent(
@@ -331,27 +449,6 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
                   horizontalPadding: horizontalPadding,
                   bottom: kSpacingSmall,
                 ),
-              if (agent.approval != null)
-                _centeredContent(
-                  AIAgentApprovalCard(
-                    request: agent.approval!,
-                    onResolve: (approved) => service.resolveApproval(
-                      widget.detail.sessionId,
-                      approved,
-                      requestId: agent.approval!.id,
-                    ),
-                  ),
-                  horizontalPadding: horizontalPadding,
-                  bottom: kSpacingSmall,
-                )
-              else if (agent.compactPrompt)
-                _centeredContent(
-                  AIAgentCompactCard(
-                    onResolve: (allowed) => service.resolveCompact(widget.detail.sessionId, allowed),
-                  ),
-                  horizontalPadding: horizontalPadding,
-                  bottom: kSpacingSmall,
-                ),
               _centeredContent(
                 AIAgentComposerCard(
                   sessionId: widget.detail.sessionId,
@@ -363,15 +460,30 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
                   llmAgents: widget.detail.llmAgents,
                   controller: _inputController,
                   modelSearchTextController: _modelSearchController,
+                  mentionSearchController: _mentionSearchController,
                   mentionCandidatesBuilder: _mentionCandidates,
                   mentionItemBuilder: _mentionItemBuilder,
-                  floatingPanel: pendingQuestion == null
-                      ? null
-                      : AIAgentAskCard(
+                  floatingPanel: agent.approval != null
+                      ? AIAgentApprovalCard(
+                          approval: agent.approval!,
+                          sessionId: widget.detail.sessionId,
+                          onResolve: (approved) => service.resolveApproval(
+                            widget.detail.sessionId,
+                            approved,
+                            requestId: agent.approval!.permission.id,
+                          ),
+                        )
+                      : pendingQuestion != null
+                      ? AIAgentAskCard(
                           question: pendingQuestion,
                           onSubmit: (answer) => service.resolveQuestion(widget.detail.sessionId, answer),
                           onCancel: () => service.cancelQuestion(widget.detail.sessionId),
-                        ),
+                        )
+                      : agent.compactPrompt
+                      ? AIAgentCompactCard(
+                          onResolve: (allowed) => service.resolveCompact(widget.detail.sessionId, allowed),
+                        )
+                      : null,
                   onSubmit: _sendMessage,
                   padding: EdgeInsets.zero,
                 ),

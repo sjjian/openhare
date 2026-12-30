@@ -19,8 +19,8 @@ AgentTool _echoTool({List<Map<String, Object?>>? calls}) {
         'required': ['text'],
       },
     ),
-    execute: (argumentsJson) async {
-      final args = {for (final entry in (jsonDecode(argumentsJson) as Map).entries) '${entry.key}': entry.value};
+    execute: (call) async {
+      final args = {for (final entry in (jsonDecode(call.arguments) as Map).entries) '${entry.key}': entry.value};
       calls?.add(args);
       return AgentToolResult.ok(
         ToolResult.ok('echo', data: jsonEncode({'status': 'ok', 'echo': args['text'], 'full': true})),
@@ -98,8 +98,8 @@ void main() {
         description: 'Ask the user a question.',
         parameters: {'type': 'object'},
       ),
-      execute: (argumentsJson) async {
-        final args = jsonDecode(argumentsJson) as Map;
+      execute: (call) async {
+        final args = jsonDecode(call.arguments) as Map;
         expect(args['question'], 'Which one?');
         return AgentToolResult.ok(
           ToolResult.ok('ask', data: jsonEncode({'status': 'ok', 'id': 'a', 'label': 'A'})),
