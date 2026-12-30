@@ -690,7 +690,7 @@ class _ModelSelectorWidgetState extends ConsumerState<ModelSelectorWidget> {
 
 /// 输入框工具栏权限按钮。
 ///
-/// 点击后在输入框上方展开当前 AI 会话的工具权限策略；对话运行中禁用。
+/// 显示当前权限状态，点击后在输入框上方展开当前 AI 会话的权限策略；对话运行中禁用。
 class AIPermissionButton extends ConsumerStatefulWidget {
   final AISessionId sessionId;
   final AISessionModel session;
@@ -740,30 +740,11 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
     }
   }
 
-  AIPermissionDecision _decision(
-    AIPermissionPolicyModel permissions,
-    AIPermissionAction action,
-  ) {
-    return resolveAIPermission(
-      policy: permissions,
-      type: AIPermissionTypes.toolCall,
-      action: action,
-    );
-  }
-
-  bool _isDefault(
-    AIPermissionPolicyModel permissions,
-    AIPermissionAction action,
-  ) {
-    return _decision(permissions, action) == defaultAIPermissionDecision(AIPermissionTypes.toolCall, action);
-  }
-
   Widget _buildOverlay(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final permissions = widget.session.permissions;
-    final nonDefault = AIPermissionAction.values.any((action) => !_isDefault(permissions, action));
+    final nonDefault = permissions != const AIPermissionPolicyModel();
     final sessionService = ref.read(aISessionsServiceProvider.notifier);
 
     return FloatingPanelOverlay(
@@ -780,31 +761,17 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
               icon: Icons.shield_outlined,
               title: l10n.ai_permissions,
               subtitle: l10n.ai_permission_hint,
-              trailing: RectangleIconButton.small(
+              trailing: RectangleIconButton.medium(
                 icon: Icons.settings_backup_restore,
                 iconColor: nonDefault ? scheme.primary : scheme.onSurfaceVariant,
                 onPressed: nonDefault ? () => sessionService.resetPermissions(widget.sessionId) : null,
               ),
             ),
             const SizedBox(height: kSpacingSmall),
-            for (final action in AIPermissionAction.values)
-              SizedBox(
-                height: 32,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(aiPermissionActionLabel(l10n, action), style: theme.textTheme.bodySmall),
-                    ),
-                    _PermissionDecisionSelector(
-                      value: _decision(permissions, action),
-                      labelOf: (decision) => aiPermissionDecisionLabel(l10n, decision),
-                      onChanged: (decision) {
-                        sessionService.setToolPermission(widget.sessionId, action, decision);
-                      },
-                    ),
-                  ],
-                ),
-              ),
+            AIPermissionPolicyEditor(
+              policy: permissions,
+              onChanged: (policy) => sessionService.updateSessionPermissions(widget.sessionId, policy),
+            ),
           ],
         ),
       ),
@@ -813,8 +780,10 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final permissionButton = RectangleIconButton.small(
+      tooltip: l10n.ai_permissions,
       icon: Icons.shield_outlined,
       iconColor: scheme.onSurface,
       onPressed: widget.enabled ? _toggle : null,
@@ -826,94 +795,6 @@ class _AIPermissionButtonState extends ConsumerState<AIPermissionButton> {
       overlayLocation: OverlayChildLocation.rootOverlay,
       overlayChildBuilder: _buildOverlay,
       child: permissionButton,
-    );
-  }
-}
-
-class _PermissionDecisionSelector extends StatelessWidget {
-  final AIPermissionDecision value;
-  final String Function(AIPermissionDecision) labelOf;
-  final ValueChanged<AIPermissionDecision> onChanged;
-
-  const _PermissionDecisionSelector({
-    required this.value,
-    required this.labelOf,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final decision in AIPermissionDecision.values)
-            _PermissionDecisionOption(
-              label: labelOf(decision),
-              selected: decision == value,
-              onTap: () => onChanged(decision),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PermissionDecisionOption extends StatefulWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _PermissionDecisionOption({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  State<_PermissionDecisionOption> createState() => _PermissionDecisionOptionState();
-}
-
-class _PermissionDecisionOptionState extends State<_PermissionDecisionOption> {
-  bool _hovering = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? scheme.primaryContainer
-                : _hovering
-                ? scheme.surfaceContainer
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            widget.label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: widget.selected ? scheme.onSurface : scheme.onSurfaceVariant,
-              fontWeight: widget.selected ? FontWeight.w600 : null,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

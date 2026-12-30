@@ -108,9 +108,6 @@ class AskTool extends AITool {
   String get description => askLlmTool.description;
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => askLlmTool;
 
   @override
@@ -268,9 +265,6 @@ class RunScriptTool extends AITool {
   String get description => runScriptToolDescription;
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => buildRunScriptLlmTool(kSandboxApiDocumentation);
 
   @override
@@ -406,9 +400,6 @@ class ShowWidgetTool extends AITool {
 
   @override
   String get description => showWidgetToolDescription;
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
 
   @override
   LlmTool get definition => buildShowWidgetLlmTool();
@@ -614,12 +605,11 @@ class AISandboxRuntime {
 
 AIPermissionApprovalRequestModel _buildApprovalRequest({
   required String toolName,
-  required AIPermissionAction action,
+  required AIPermissionCapability capability,
 }) {
   return AIPermissionApprovalRequestModel(
     id: const Uuid().v4(),
-    type: AIPermissionTypes.toolCall,
-    action: action,
+    capability: capability,
     target: toolName,
   );
 }
@@ -663,7 +653,9 @@ abstract class AITool {
   String get name;
   String get signature;
   String get description;
-  AIPermissionAction get action;
+
+  /// 该工具受哪项权限能力约束；null 表示不设权限、始终允许。
+  AIPermissionCapability? get capability => null;
 
   /// Model-facing definition. Tools with structured arguments override this.
   LlmTool get definition => LlmTool(
@@ -679,11 +671,11 @@ abstract class AITool {
   /// Raw-arguments sanity check used by the agent loop before retrying.
   bool validateArguments(String argumentsJson) => true;
 
-  /// Dynamic tools such as queries_run may resolve a more specific action.
-  AIPermissionAction? resolvePermissionAction(
+  /// Dynamic tools such as queries_run resolve the capability from input.
+  AIPermissionCapability? resolvePermissionCapability(
     AIToolContext context,
     Map<String, Object?> input,
-  ) => action;
+  ) => capability;
 
   /// Whether the tool is exposed through the local MCP server.
   bool get exposeToMcp => true;
@@ -723,15 +715,15 @@ abstract class AITool {
     AIToolContext context,
     Map<String, Object?> input,
   ) async {
-    final realAction = resolvePermissionAction(context, input);
-    if (realAction == null) return;
+    final realCapability = resolvePermissionCapability(context, input);
+    if (realCapability == null) return;
     final handler = context.requestApproval;
     final toolCall = context.toolCall ?? LlmToolCall(id: '', name: name, arguments: jsonEncode(input));
     await context.permissionRepo.authorizeTool(
       toolName: name,
-      action: realAction,
+      capability: realCapability,
       permissions: context.permissions,
-      buildApprovalRequest: () => _buildApprovalRequest(toolName: name, action: realAction),
+      buildApprovalRequest: () => _buildApprovalRequest(toolName: name, capability: realCapability),
       mode: context.permissionMode,
       requestApproval: handler == null
           ? null
@@ -783,7 +775,10 @@ String _requireInstanceValue(Object? value) {
   return text;
 }
 
-AIPermissionAction _classifySqlAction(String sql, DialectType dialect) {
+/// 基于现有 `sqlType + isDangerousSQL` 归入三类 SQL 权限：
+/// dql -> 查询；非 dql -> 修改；危险语句或解析失败 -> 高危。
+/// 多语句取最高风险：高危 > 修改 > 查询。
+AIPermissionCapability classifySqlCapability(String sql, DialectType dialect) {
   try {
     final parts = splitSQL(
       dialect,
@@ -791,22 +786,22 @@ AIPermissionAction _classifySqlAction(String sql, DialectType dialect) {
       skipWhitespace: true,
       skipComment: true,
     ).map((chunk) => chunk.content.trim()).where((text) => text.isNotEmpty).toList();
-    if (parts.isEmpty) return AIPermissionAction.query;
-    var action = AIPermissionAction.query;
+    if (parts.isEmpty) return AIPermissionCapability.sqlQuery;
+    var capability = AIPermissionCapability.sqlQuery;
     for (final part in parts) {
       final parsed = parser(dialect, part);
-      if (parsed.isDangerousSQL) return AIPermissionAction.delete;
+      if (parsed.isDangerousSQL) return AIPermissionCapability.sqlDangerous;
       if (parsed.sqlType != SQLType.dql) {
-        action = AIPermissionAction.write;
+        capability = AIPermissionCapability.sqlModify;
       }
     }
-    return action;
+    return capability;
   } catch (_) {
-    return AIPermissionAction.delete;
+    return AIPermissionCapability.sqlDangerous;
   }
 }
 
-AIPermissionAction _sqlAction(
+AIPermissionCapability _sqlCapability(
   AIDBSessionsService dbSessions,
   AISessionId sessionId,
   QueriesRunToolInputModel input,
@@ -820,7 +815,7 @@ AIPermissionAction _sqlAction(
       if (session != null) dialect = session.dbType.dialectType;
     }
   } catch (_) {}
-  return _classifySqlAction(sql, dialect);
+  return classifySqlCapability(sql, dialect);
 }
 
 InstanceModel? _findInstance(InstancesServices instances, Object? raw) {
@@ -941,9 +936,6 @@ class SessionsListTool extends AITool {
       'pass a returned sessionId verbatim to other session/query tools, or call sessions_get for details.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => LlmTool(
     name: name,
     description: description,
@@ -1012,9 +1004,6 @@ class SessionsGetTool extends AITool {
       'Returns instance id/name, dbType, current schema, connection state and error.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => LlmTool(
     name: name,
     description: description,
@@ -1048,9 +1037,6 @@ class SessionsOpenTool extends AITool {
       '`instance` accepts an instance name or id; schema is optional. Returns {sessionId}.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => LlmTool(
     name: name,
     description: description,
@@ -1071,6 +1057,23 @@ class SessionsOpenTool extends AITool {
     final data = _decodeInput(input, SessionsOpenToolInputModel.fromJson);
     await super.valid(context, input);
     _requireInstanceValue(data.instance);
+    final instance = _findInstance(context.instances, data.instance);
+    if (instance == null) return;
+    final schemaText = _optionalText(data.schema);
+    final schema = schemaText == null ? null : DatabaseRef.fromString(schemaText);
+    final sessions = context.dbSessions.dbSessionsOf(context.sessionId);
+    final reusesExisting = sessions.any(
+      (session) => session.instanceId.value == instance.id.value && session.schema == schema,
+    );
+    final limit = context.permissions.maxOpenSessions;
+    if (!reusesExisting && sessions.length >= limit) {
+      throw ScriptCallException(
+        'session_limit_reached',
+        'Open database session limit reached ($limit). Close an idle session with sessions_close and retry, '
+            'or raise the "max open sessions" limit in permission settings.',
+        data: {'limit': limit, 'open': sessions.length},
+      );
+    }
   }
 
   @override
@@ -1105,9 +1108,6 @@ class SessionsCloseTool extends AITool {
       'Close a database session by its opaque sessionId string, cancelling its running queries. Returns {ok: true}.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => LlmTool(
     name: name,
     description: description,
@@ -1140,9 +1140,6 @@ class SessionsSetSchemaTool extends AITool {
   @override
   String get description =>
       'Switch the current schema/database of a database session by sessionId string. Returns {ok: true}.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.update;
 
   @override
   LlmTool get definition => LlmTool(
@@ -1193,9 +1190,6 @@ class QueriesRunTool extends AITool {
       'DQL is a query capability; writes/updates modify data and dangerous SQL is destructive.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.query;
-
-  @override
   LlmTool get definition => LlmTool(
     name: name,
     description: description,
@@ -1209,9 +1203,9 @@ class QueriesRunTool extends AITool {
   );
 
   @override
-  AIPermissionAction? resolvePermissionAction(AIToolContext context, Map<String, Object?> input) {
+  AIPermissionCapability? resolvePermissionCapability(AIToolContext context, Map<String, Object?> input) {
     final data = _decodeInput(input, QueriesRunToolInputModel.fromJson);
-    return _sqlAction(context.dbSessions, context.sessionId, data);
+    return _sqlCapability(context.dbSessions, context.sessionId, data);
   }
 
   @override
@@ -1270,9 +1264,6 @@ class QueriesListTool extends AITool {
       'Use run_script with getQueryResult(queryId) to read a query result; pass query ids verbatim.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => LlmTool(
     name: name,
     description: description,
@@ -1329,9 +1320,6 @@ class InstancesListTool extends AITool {
   String get description =>
       'List saved database instances with their ids and names. Optional filters: query (case-insensitive match on name/desc/host/file), '
       'dbType and limit (default 50, max 200). Returns {instances: [{id, name}], total, truncated}; use a returned id or name directly, or call instances_get for full details.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
 
   @override
   LlmTool get definition => LlmTool(
@@ -1397,9 +1385,6 @@ class InstancesGetTool extends AITool {
       'Sensitive credentials (password) and internal custom/initQueries fields are omitted.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
   LlmTool get definition => LlmTool(
     name: name,
     description: description,
@@ -1442,7 +1427,7 @@ class InstancesCreateTool extends AITool {
       'password is write-only and never returned by tools.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.write;
+  AIPermissionCapability get capability => AIPermissionCapability.platformCreate;
 
   @override
   LlmTool get definition => LlmTool(
@@ -1566,7 +1551,7 @@ class InstancesUpdateTool extends AITool {
       'password is write-only.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.update;
+  AIPermissionCapability get capability => AIPermissionCapability.platformCreate;
 
   @override
   LlmTool get definition => LlmTool(
@@ -1678,7 +1663,7 @@ class InstancesDeleteTool extends AITool {
       'Delete a saved database instance and its database sessions. This is irreversible. Returns {ok: true}.';
 
   @override
-  AIPermissionAction get action => AIPermissionAction.delete;
+  AIPermissionCapability get capability => AIPermissionCapability.platformDelete;
 
   @override
   LlmTool get definition => LlmTool(

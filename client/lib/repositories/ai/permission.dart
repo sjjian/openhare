@@ -9,7 +9,7 @@ class AIPermissionRepoImpl implements AIPermissionRepo {
   @override
   Future<void> authorizeTool({
     required String toolName,
-    required AIPermissionAction action,
+    required AIPermissionCapability capability,
     required AIPermissionPolicyModel permissions,
     required AIPermissionApprovalRequestModel Function() buildApprovalRequest,
     AIPermissionMode mode = AIPermissionMode.interactive,
@@ -17,8 +17,7 @@ class AIPermissionRepoImpl implements AIPermissionRepo {
   }) async {
     final decision = resolveAIPermission(
       policy: permissions,
-      type: AIPermissionTypes.toolCall,
-      action: action,
+      capability: capability,
       target: toolName,
       mode: mode,
     );
@@ -28,14 +27,14 @@ class AIPermissionRepoImpl implements AIPermissionRepo {
       case AIPermissionDecision.deny:
         throw AIPermissionDeniedException(
           toolName: toolName,
-          action: action,
-          message: 'Tool $toolName is not allowed by the current permission configuration.',
+          capability: capability,
+          message: 'Tool $toolName (${capability.name}) is not allowed by the current permission configuration.',
         );
       case AIPermissionDecision.ask:
         if (requestApproval == null) {
           throw AIPermissionDeniedException(
             toolName: toolName,
-            action: action,
+            capability: capability,
             message: 'Tool $toolName requires approval and is unavailable in static MCP mode.',
           );
         }
@@ -44,7 +43,7 @@ class AIPermissionRepoImpl implements AIPermissionRepo {
         if (!approved) {
           throw AIPermissionDeniedException(
             toolName: toolName,
-            action: action,
+            capability: capability,
             message: 'User denied $toolName.',
           );
         }

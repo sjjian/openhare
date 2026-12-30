@@ -27,7 +27,7 @@ abstract class McpConfigModel with _$McpConfigModel {
     @Default(false) bool enabled,
     @Default(8765) int port,
     @Default('') String token,
-    @Default(AIPermissionPolicyModel()) AIPermissionPolicyModel permissions,
+    @Default(defaultMcpPermissionPolicy) AIPermissionPolicyModel permissions,
   }) = _McpConfigModel;
 
   factory McpConfigModel.fromJson(Map<String, dynamic> json) => _$McpConfigModelFromJson(json);

@@ -207,45 +207,8 @@ class AISessionsService extends _$AISessionsService {
     publish();
   }
 
-  void setPermission(
-    AISessionId sessionId,
-    AIPermissionTypeModel type,
-    AIPermissionAction action,
-    AIPermissionDecision decision,
-  ) {
-    final session = requireSession(sessionId);
-    updateSessionPermissions(
-      sessionId,
-      withAIPermissionRule(
-        session.permissions,
-        AIPermissionRuleModel(
-          permissionTypeId: type.id,
-          action: action,
-          decision: decision,
-        ),
-      ),
-    );
-  }
-
-  void setToolPermission(
-    AISessionId sessionId,
-    AIPermissionAction action,
-    AIPermissionDecision decision,
-  ) {
-    setPermission(sessionId, AIPermissionTypes.toolCall, action, decision);
-  }
-
   void resetPermissions(AISessionId sessionId) {
-    final session = requireSession(sessionId);
-    updateSessionPermissions(
-      sessionId,
-      AIPermissionPolicyModel(
-        rules: [
-          for (final rule in session.permissions.rules)
-            if (rule.permissionTypeId != AIPermissionTypes.toolCall.id) rule,
-        ],
-      ),
-    );
+    updateSessionPermissions(sessionId, const AIPermissionPolicyModel());
   }
 }
 

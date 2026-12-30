@@ -171,6 +171,10 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
     this.suffixText,
     this.helperText,
     this.helperStyle,
+    this.subtitle,
+    this.labelWidth = 148,
+    this.labelIcon,
+    this.labelIconColor,
   });
 
   final String label;
@@ -191,6 +195,10 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
   final String? suffixText;
   final String? helperText;
   final TextStyle? helperStyle;
+  final String? subtitle;
+  final double labelWidth;
+  final IconData? labelIcon;
+  final Color? labelIconColor;
 
   Widget? buildSuffix(BuildContext context) => suffixIcon ?? suffixIconBuilder?.call(context);
 
@@ -243,6 +251,10 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
     required bool isRequired,
     required Widget child,
     CrossAxisAlignment crossAxisAlignment = CrossAxisAlignment.center,
+    String? subtitle,
+    double labelWidth = 148,
+    IconData? labelIcon,
+    Color? labelIconColor,
   }) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
@@ -252,27 +264,53 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
         crossAxisAlignment: crossAxisAlignment,
         children: [
           SizedBox(
-            width: 148,
+            width: labelWidth,
             child: Padding(
               padding: const EdgeInsets.only(right: kSpacingSmall),
-              child: Text.rich(
-                TextSpan(
-                  text: label,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    height: 1.2,
-                  ),
-                  children: isRequired
-                      ? [
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        height: 1.2,
+                      ),
+                      children: [
+                        if (labelIcon != null)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Icon(labelIcon, size: 14, color: labelIconColor ?? cs.onSurfaceVariant),
+                            ),
+                          ),
+                        TextSpan(text: label),
+                        if (isRequired)
                           TextSpan(
                             text: ' *',
                             style: TextStyle(color: cs.error),
                           ),
-                        ]
-                      : null,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle != null && subtitle.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                          height: 1.2,
+                        ),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -315,6 +353,10 @@ class TrackedTextFormField extends TrackedFormFieldWidget {
             context: context,
             label: label,
             isRequired: isRequired,
+            subtitle: subtitle,
+            labelWidth: labelWidth,
+            labelIcon: labelIcon,
+            labelIconColor: labelIconColor,
             crossAxisAlignment: multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             child: field,
           );
@@ -771,12 +813,20 @@ class TrackedSwitchFormField extends TrackedFormFieldWidget {
     super.validator,
     super.isRequired = false,
     required this.label,
+    this.subtitle,
+    this.labelWidth = 148,
+    this.labelIcon,
+    this.labelIconColor,
     required this.controller,
     this.revalidateFieldNamesOnChange,
     this.onChanged,
   });
 
   final String label;
+  final String? subtitle;
+  final double labelWidth;
+  final IconData? labelIcon;
+  final Color? labelIconColor;
   final TextEditingController controller;
   final List<String>? revalidateFieldNamesOnChange;
   final ValueChanged<bool>? onChanged;
@@ -827,6 +877,10 @@ class TrackedSwitchFormField extends TrackedFormFieldWidget {
               context: context,
               label: label,
               isRequired: isRequired,
+              subtitle: subtitle,
+              labelWidth: labelWidth,
+              labelIcon: labelIcon,
+              labelIconColor: labelIconColor,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

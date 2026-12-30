@@ -101,16 +101,6 @@ class _MCPSettingPageState extends ConsumerState<MCPSettingPage> {
     }
   }
 
-  bool _isAllowed(McpConfigModel config, AIPermissionAction action) {
-    return resolveAIPermission(
-          policy: config.permissions,
-          type: AIPermissionTypes.toolCall,
-          action: action,
-          mode: AIPermissionMode.headless,
-        ) ==
-        AIPermissionDecision.allow;
-  }
-
   String _buildMcpConfigJson() {
     final port = _config.port.clamp(1, 65535);
     return const JsonEncoder.withIndent('  ').convert({
@@ -231,34 +221,9 @@ class _MCPSettingPageState extends ConsumerState<MCPSettingPage> {
               const SizedBox(height: kSpacingSmall),
               const PixelDivider(),
               const SizedBox(height: kSpacingMedium),
-              Column(
-                children: [
-                  for (final action in AIPermissionAction.values)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: action == AIPermissionAction.values.first ? 0 : kSpacingSmall,
-                      ),
-                      child: _McpPermissionRow(
-                        label: aiPermissionActionLabel(l10n, action),
-                        description: aiPermissionActionDescription(l10n, action),
-                        scopes: aiPermissionActionScopes(action),
-                        selected: _isAllowed(_config, action),
-                        onChanged: _busy
-                            ? null
-                            : (checked) {
-                                final next = withAIPermissionRule(
-                                  _config.permissions,
-                                  AIPermissionRuleModel(
-                                    permissionTypeId: AIPermissionTypes.toolCall.id,
-                                    action: action,
-                                    decision: checked ? AIPermissionDecision.allow : AIPermissionDecision.deny,
-                                  ),
-                                );
-                                _apply(_config.copyWith(permissions: next));
-                              },
-                      ),
-                    ),
-                ],
+              _McpPermissionForm(
+                policy: _config.permissions,
+                onChanged: _busy ? (_) {} : (policy) => _apply(_config.copyWith(permissions: policy)),
               ),
               if (error != null && error.trim().isNotEmpty) ...[
                 const SizedBox(height: kSpacingMedium),
@@ -348,85 +313,129 @@ class _McpFieldRow extends StatelessWidget {
   }
 }
 
-class _McpPermissionRow extends StatelessWidget {
-  const _McpPermissionRow({
-    required this.label,
-    required this.description,
-    required this.scopes,
-    required this.selected,
+/// MCP 权限表单：复用创建数据库弹窗的表单行与开关/输入框组件。
+class _McpPermissionForm extends StatefulWidget {
+  const _McpPermissionForm({
+    required this.policy,
     required this.onChanged,
   });
 
-  final String label;
-  final String description;
-  final List<AIPermissionActionScope> scopes;
-  final bool selected;
-  final ValueChanged<bool>? onChanged;
+  final AIPermissionPolicyModel policy;
+  final ValueChanged<AIPermissionPolicyModel> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final enabled = onChanged != null;
-    final l10n = AppLocalizations.of(context)!;
-    return Opacity(
-      opacity: enabled ? 1 : 0.5,
-      child: CheckboxListTile(
-        value: selected,
-        onChanged: enabled ? (checked) => onChanged!(checked ?? false) : null,
-        controlAffinity: ListTileControlAffinity.trailing,
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        visualDensity: VisualDensity.compact,
-        title: Row(
-          children: [
-            Text(label, style: theme.textTheme.bodyMedium),
-            for (final scope in scopes) ...[
-              const SizedBox(width: 6),
-              _McpPermissionScopeTag(
-                label: aiPermissionActionScopeLabel(l10n, scope),
-                isSql: scope == AIPermissionActionScope.sql,
-              ),
-            ],
-          ],
-        ),
-        subtitle: Text(
-          description,
-          style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+  State<_McpPermissionForm> createState() => _McpPermissionFormState();
+}
+
+class _McpPermissionFormState extends State<_McpPermissionForm> {
+  final TrackedFormValidationController _validationController = TrackedFormValidationController();
+  final Map<AIPermissionCapability, TextEditingController> _capabilityControllers = {};
+  late final TextEditingController _maxSessionsController;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final capability in AIPermissionCapability.values) {
+      _capabilityControllers[capability] = TextEditingController(text: _enabledText(capability) ? 'true' : 'false');
+    }
+    _maxSessionsController = TextEditingController(text: '${widget.policy.maxOpenSessions}');
+  }
+
+  @override
+  void didUpdateWidget(covariant _McpPermissionForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    for (final capability in AIPermissionCapability.values) {
+      final enabled = _enabledText(capability);
+      final controller = _capabilityControllers[capability]!;
+      final next = enabled ? 'true' : 'false';
+      if (controller.text != next) controller.text = next;
+    }
+    if (int.tryParse(_maxSessionsController.text) != widget.policy.maxOpenSessions) {
+      _maxSessionsController.text = '${widget.policy.maxOpenSessions}';
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _capabilityControllers.values) {
+      controller.dispose();
+    }
+    _maxSessionsController.dispose();
+    _validationController.dispose();
+    super.dispose();
+  }
+
+  bool _enabledText(AIPermissionCapability capability) {
+    return resolveAIPermission(
+          policy: widget.policy,
+          capability: capability,
+          mode: AIPermissionMode.headless,
+        ) ==
+        AIPermissionDecision.allow;
+  }
+
+  void _setCapability(AIPermissionCapability capability, bool allowed) {
+    widget.onChanged(
+      withAIPermissionRule(
+        widget.policy,
+        AIPermissionRuleModel(
+          capability: capability,
+          decision: allowed ? AIPermissionDecision.allow : AIPermissionDecision.deny,
         ),
       ),
     );
   }
-}
 
-class _McpPermissionScopeTag extends StatelessWidget {
-  const _McpPermissionScopeTag({
-    required this.label,
-    required this.isSql,
-  });
-
-  final String label;
-  final bool isSql;
+  void _setMaxSessions(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits != raw) {
+      _maxSessionsController.text = digits;
+      _maxSessionsController.selection = TextSelection.collapsed(offset: digits.length);
+    }
+    final parsed = int.tryParse(digits);
+    if (parsed == null) return;
+    final clamped = parsed.clamp(0, maxAIPermissionMaxOpenSessions);
+    if (clamped != parsed) {
+      _maxSessionsController.text = '$clamped';
+      _maxSessionsController.selection = TextSelection.collapsed(offset: '$clamped'.length);
+    }
+    if (clamped == widget.policy.maxOpenSessions) return;
+    widget.onChanged(withAIPermissionMaxOpenSessions(widget.policy, clamped));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final color = isSql ? colorScheme.primary : colorScheme.onSurfaceVariant;
-    final background = isSql ? colorScheme.primary.withValues(alpha: 0.12) : colorScheme.surfaceContainerHighest;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w500,
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final domain in AIPermissionDomain.values) ...[
+          for (final capability in aiPermissionCapabilitiesOf(domain))
+            TrackedSwitchFormField(
+              validationController: _validationController,
+              fieldName: 'mcp_permission_${capability.name}',
+              label: aiPermissionCapabilityLabel(l10n, capability),
+              subtitle: aiPermissionCapabilityDescription(l10n, capability),
+              labelWidth: 360,
+              labelIcon: aiPermissionDomainIcon(domain),
+              labelIconColor: aiPermissionDomainColor(context, domain),
+              controller: _capabilityControllers[capability]!,
+              onChanged: (value) => _setCapability(capability, value),
+            ),
+        ],
+        TrackedTextFormField(
+          validationController: _validationController,
+          fieldName: 'mcp_permission_max_sessions',
+          label: l10n.ai_permission_max_sessions,
+          subtitle: l10n.ai_permission_max_sessions_hint,
+          labelWidth: 360,
+          labelIcon: aiPermissionDomainIcon(AIPermissionDomain.platform),
+          labelIconColor: aiPermissionDomainColor(context, AIPermissionDomain.platform),
+          controller: _maxSessionsController,
+          keyboardType: TextInputType.number,
+          onChanged: _setMaxSessions,
         ),
-      ),
+      ],
     );
   }
 }

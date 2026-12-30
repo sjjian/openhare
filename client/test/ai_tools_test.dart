@@ -1,4 +1,6 @@
+import 'package:client/models/ai_permission.dart';
 import 'package:client/services/ai/tools.dart';
+import 'package:sql_parser/parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -58,5 +60,44 @@ void main() {
     expect(parseAskQuestion('not-json'), isNull);
     expect(parseAskQuestion('{"question":"Pick one?","options":[{"label":"A"}]}'), isNull);
     expect(parseAskQuestion('{"question":"","options":[{"label":"A"},{"label":"B"}]}'), isNull);
+  });
+
+  test('SQL permission classification follows existing sqlType and dangerous flags', () {
+    expect(classifySqlCapability('SELECT * FROM t', DialectType.mysql), AIPermissionCapability.sqlQuery);
+    expect(classifySqlCapability('INSERT INTO t VALUES (1)', DialectType.mysql), AIPermissionCapability.sqlModify);
+    expect(classifySqlCapability('UPDATE t SET a = 1 WHERE id = 1', DialectType.mysql), AIPermissionCapability.sqlModify);
+    expect(classifySqlCapability('DELETE FROM t WHERE id = 1', DialectType.mysql), AIPermissionCapability.sqlModify);
+    expect(classifySqlCapability('ALTER TABLE t ADD c INT', DialectType.mysql), AIPermissionCapability.sqlModify);
+    expect(classifySqlCapability('DROP TABLE t', DialectType.mysql), AIPermissionCapability.sqlDangerous);
+    expect(classifySqlCapability('TRUNCATE TABLE t', DialectType.mysql), AIPermissionCapability.sqlDangerous);
+    expect(classifySqlCapability('DELETE FROM t', DialectType.mysql), AIPermissionCapability.sqlDangerous);
+    expect(classifySqlCapability('UPDATE t SET a = 1', DialectType.mysql), AIPermissionCapability.sqlDangerous);
+    expect(classifySqlCapability('SELECT 1; DROP TABLE t', DialectType.mysql), AIPermissionCapability.sqlDangerous);
+    expect(classifySqlCapability('SELECT 1; INSERT INTO t VALUES (1)', DialectType.mysql), AIPermissionCapability.sqlModify);
+    // 既有解析层的未识别语句落在 other，按非 dql 归入修改；只有解析抛异常才归高危。
+    expect(classifySqlCapability('not valid sql (((', DialectType.mysql), AIPermissionCapability.sqlModify);
+  });
+
+  test('tools map to independent SQL and platform capabilities', () {
+    final byName = {for (final tool in kAITools) tool.name: tool};
+    expect(byName['queries_run']!.capability, isNull);
+    expect(byName['instances_create']!.capability, AIPermissionCapability.platformCreate);
+    expect(byName['instances_update']!.capability, AIPermissionCapability.platformCreate);
+    expect(byName['instances_delete']!.capability, AIPermissionCapability.platformDelete);
+    for (final unrestricted in [
+      'ask',
+      'run_script',
+      'show_widget',
+      'sessions_list',
+      'sessions_get',
+      'sessions_open',
+      'sessions_close',
+      'sessions_setSchema',
+      'queries_list',
+      'instances_list',
+      'instances_get',
+    ]) {
+      expect(byName[unrestricted]!.capability, isNull, reason: unrestricted);
+    }
   });
 }

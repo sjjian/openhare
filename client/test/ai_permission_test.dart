@@ -6,24 +6,30 @@ import 'package:client/services/ai/prompt.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('tool permission policy round trips rules and resolves strictly', () {
+  test('permission policy resolves SQL and platform capabilities independently', () {
     const policy = AIPermissionPolicyModel(
       rules: [
         AIPermissionRuleModel(
-          permissionTypeId: 'tool_call',
-          action: AIPermissionAction.write,
+          capability: AIPermissionCapability.sqlModify,
           decision: AIPermissionDecision.allow,
         ),
         AIPermissionRuleModel(
-          permissionTypeId: 'tool_call',
-          action: AIPermissionAction.update,
+          capability: AIPermissionCapability.platformCreate,
           decision: AIPermissionDecision.deny,
         ),
         AIPermissionRuleModel(
-          permissionTypeId: 'tool_call',
-          action: AIPermissionAction.update,
+          capability: AIPermissionCapability.platformCreate,
           target: 'instances_update',
           decision: AIPermissionDecision.ask,
+        ),
+        AIPermissionRuleModel(
+          capability: AIPermissionCapability.platformDelete,
+          decision: AIPermissionDecision.deny,
+        ),
+        AIPermissionRuleModel(
+          capability: AIPermissionCapability.platformDelete,
+          target: 'instances_delete',
+          decision: AIPermissionDecision.allow,
         ),
       ],
     );
@@ -33,8 +39,7 @@ void main() {
     expect(
       resolveAIPermission(
         policy: restored,
-        type: AIPermissionTypes.toolCall,
-        action: AIPermissionAction.query,
+        capability: AIPermissionCapability.sqlQuery,
         target: 'queries_run',
       ),
       AIPermissionDecision.allow,
@@ -42,86 +47,134 @@ void main() {
     expect(
       resolveAIPermission(
         policy: restored,
-        type: AIPermissionTypes.toolCall,
-        action: AIPermissionAction.write,
-        target: 'instances_create',
+        capability: AIPermissionCapability.sqlModify,
+        target: 'queries_run',
       ),
       AIPermissionDecision.allow,
     );
     expect(
       resolveAIPermission(
         policy: restored,
-        type: AIPermissionTypes.toolCall,
-        action: AIPermissionAction.update,
+        capability: AIPermissionCapability.platformCreate,
+        target: 'instances_create',
+      ),
+      AIPermissionDecision.deny,
+    );
+    expect(
+      resolveAIPermission(
+        policy: restored,
+        capability: AIPermissionCapability.platformCreate,
         target: 'instances_update',
         mode: AIPermissionMode.headless,
       ),
       AIPermissionDecision.deny,
     );
+    expect(
+      resolveAIPermission(
+        policy: restored,
+        capability: AIPermissionCapability.platformDelete,
+        target: 'instances_delete',
+      ),
+      AIPermissionDecision.allow,
+    );
   });
 
-  test('permission storage codec writes versioned stable JSON', () {
+  test('SQL and platform defaults can be configured independently', () {
+    const policy = AIPermissionPolicyModel();
+    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlQuery),
+        AIPermissionDecision.allow);
+    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlModify),
+        AIPermissionDecision.ask);
+    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlDangerous),
+        AIPermissionDecision.ask);
+    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.platformCreate),
+        AIPermissionDecision.ask);
+    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.platformDelete),
+        AIPermissionDecision.ask);
+
+    final readOnly = withAIPermissionRule(
+      policy,
+      const AIPermissionRuleModel(
+        capability: AIPermissionCapability.sqlModify,
+        decision: AIPermissionDecision.deny,
+      ),
+    );
+    expect(resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.sqlModify),
+        AIPermissionDecision.deny);
+    expect(resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.sqlQuery),
+        AIPermissionDecision.allow);
+    expect(resolveAIPermission(policy: readOnly, capability: AIPermissionCapability.platformCreate),
+        AIPermissionDecision.ask);
+  });
+
+  test('permission storage codec writes versioned stable JSON with session limit', () {
     const policy = AIPermissionPolicyModel(
       rules: [
         AIPermissionRuleModel(
-          permissionTypeId: 'tool_call',
-          action: AIPermissionAction.write,
+          capability: AIPermissionCapability.platformCreate,
           target: 'instances_update',
           decision: AIPermissionDecision.ask,
         ),
       ],
+      maxOpenSessions: 3,
     );
     final raw = encodeAIPermissionPolicyStorage(policy);
     final encoded = jsonDecode(raw) as Map<String, dynamic>;
-    expect(encoded['version'], 1);
+    expect(encoded['version'], 2);
+    expect(encoded['maxOpenSessions'], 3);
     final encodedRules = encoded['rules'] as List;
-    expect((encodedRules.single as Map)['action'], 'write');
+    expect((encodedRules.single as Map)['capability'], 'platform.create');
     expect((encodedRules.single as Map)['decision'], 'ask');
     expect((encodedRules.single as Map)['target'], 'instances_update');
 
     final restored = decodeAIPermissionPolicyStorage(raw);
-    expect(restored.rules.single.permissionTypeId, 'tool_call');
-    expect(restored.rules.single.action, AIPermissionAction.write);
+    expect(restored.rules.single.capability, AIPermissionCapability.platformCreate);
     expect(restored.rules.single.decision, AIPermissionDecision.ask);
     expect(restored.rules.single.target, 'instances_update');
+    expect(restored.maxOpenSessions, 3);
   });
 
-  test('permission storage decoder is tolerant and keeps legacy rules readable', () {
+  test('permission storage decoder tolerates malformed rules', () {
     expect(decodeAIPermissionPolicyStorage(null).rules, isEmpty);
     expect(decodeAIPermissionPolicyStorage('').rules, isEmpty);
     expect(decodeAIPermissionPolicyStorage('not-json').rules, isEmpty);
 
-    final legacy = jsonEncode({
+    final malformed = jsonEncode({
+      'version': 2,
+      'maxOpenSessions': 500,
       'rules': [
-        {
-          'permissionTypeId': 'tool_call',
-          'action': 'read',
-          'target': null,
-          'decision': 'allow',
-        },
-        {
-          'permissionTypeId': 'tool_call',
-          'action': 'unknown',
-          'decision': 'allow',
-        },
-        {
-          'permissionTypeId': 'tool_call',
-          'action': 'write',
-          'target': 'sessions_open',
-          'decision': 'unknown',
-        },
+        {'capability': 'sql.modify', 'decision': 'allow', 'target': null},
+        {'capability': 'unknown', 'decision': 'allow'},
+        {'capability': 'sql.dangerous', 'decision': 'unknown'},
       ],
     });
-    final decoded = decodeAIPermissionPolicyStorage(legacy);
+    final decoded = decodeAIPermissionPolicyStorage(malformed);
     expect(decoded.rules.length, 2);
-    expect(decoded.rules.first.action, AIPermissionAction.read);
+    expect(decoded.rules.first.capability, AIPermissionCapability.sqlModify);
     expect(decoded.rules.first.decision, AIPermissionDecision.allow);
-    expect(decoded.rules.last.action, AIPermissionAction.write);
-    expect(decoded.rules.last.target, 'sessions_open');
+    expect(decoded.rules.last.capability, AIPermissionCapability.sqlDangerous);
     expect(decoded.rules.last.decision, AIPermissionDecision.deny);
+    expect(decoded.maxOpenSessions, maxAIPermissionMaxOpenSessions);
   });
 
-  test('MCP config JSON round trip keeps server settings', () {
+  test('MCP default policy is read-only and ignores app defaults', () {
+    const policy = defaultMcpPermissionPolicy;
+    expect(resolveAIPermission(policy: policy, capability: AIPermissionCapability.sqlQuery),
+        AIPermissionDecision.allow);
+    for (final capability in [
+      AIPermissionCapability.sqlModify,
+      AIPermissionCapability.sqlDangerous,
+      AIPermissionCapability.platformCreate,
+      AIPermissionCapability.platformDelete,
+    ]) {
+      expect(resolveAIPermission(policy: policy, capability: capability, mode: AIPermissionMode.headless),
+          AIPermissionDecision.deny,
+          reason: capability.name);
+    }
+    expect(policy.maxOpenSessions, defaultAIPermissionMaxOpenSessions);
+  });
+
+  test('MCP config JSON round trip keeps server settings and permissions', () {
     const config = McpConfigModel(
       enabled: true,
       port: 9000,
@@ -133,6 +186,7 @@ void main() {
     expect(restored.enabled, isTrue);
     expect(restored.port, 9000);
     expect(restored.token, 'secret');
+    expect(restored.permissions, defaultMcpPermissionPolicy);
   });
 
   test('AI prompt includes tools and sandbox API docs', () {

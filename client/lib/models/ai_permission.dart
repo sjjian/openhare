@@ -7,35 +7,37 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'ai_permission.freezed.dart';
 part 'ai_permission.g.dart';
 
-/// 权限类型定义。
-///
-/// [id] 是稳定唯一标识，规则通过它引用权限类型；
-/// [category] 用于分组展示；[description] 用于说明权限含义。
-@freezed
-abstract class AIPermissionTypeModel with _$AIPermissionTypeModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory AIPermissionTypeModel({
-    required String id,
-    required String category,
-    required String description,
-  }) = _AIPermissionTypeModel;
-
-  factory AIPermissionTypeModel.fromJson(Map<String, dynamic> json) => _$AIPermissionTypeModelFromJson(json);
+/// 权限所属领域：SQL 数据操作与该平台能力，两套权限互不绑定。
+enum AIPermissionDomain {
+  sql,
+  platform,
 }
 
-/// 权限动作。
-enum AIPermissionAction {
-  query,
-  read,
-  write,
-  update,
-  delete,
+/// 权限能力项。
+///
+/// SQL：查询 / 修改 / 高危，对应 [AIPermissionDomain.sql]；
+/// 平台：创建资源 / 删除资源，对应 [AIPermissionDomain.platform]。
+/// 查看信息、打开/关闭会话、切换 schema、展示组件等不设权限。
+enum AIPermissionCapability {
+  @JsonValue('sql.query')
+  sqlQuery,
+  @JsonValue('sql.modify')
+  sqlModify,
+  @JsonValue('sql.dangerous')
+  sqlDangerous,
+  @JsonValue('platform.create')
+  platformCreate,
+  @JsonValue('platform.delete')
+  platformDelete,
 }
 
 /// 权限决策结果。
 enum AIPermissionDecision {
+  @JsonValue('allow')
   allow,
+  @JsonValue('ask')
   ask,
+  @JsonValue('deny')
   deny,
 }
 
@@ -48,16 +50,23 @@ enum AIPermissionMode {
   headless,
 }
 
+/// 单个 AI 对话或 MCP 服务同时允许打开的数据库会话数量上限。
+const int defaultAIPermissionMaxOpenSessions = 5;
+
+/// 会话上限允许配置的最大值。
+const int maxAIPermissionMaxOpenSessions = 99;
+
+const int _aiPermissionStorageVersion = 2;
+
 /// 单条权限规则。
 @freezed
 abstract class AIPermissionRuleModel with _$AIPermissionRuleModel {
   @JsonSerializable(explicitToJson: true)
   const factory AIPermissionRuleModel({
-    required String permissionTypeId,
-    required AIPermissionAction action,
+    required AIPermissionCapability capability,
 
     /// 可选的具体目标，例如工具名；
-    /// null 表示按 (permissionTypeId, action) 维度的通用规则。
+    /// null 表示按能力维度的通用规则。
     String? target,
 
     @Default(AIPermissionDecision.ask) AIPermissionDecision decision,
@@ -66,36 +75,65 @@ abstract class AIPermissionRuleModel with _$AIPermissionRuleModel {
   factory AIPermissionRuleModel.fromJson(Map<String, dynamic> json) => _$AIPermissionRuleModelFromJson(json);
 }
 
-/// 权限策略，由一组通用权限规则组成。
+/// 权限策略，由一组权限规则和会话上限组成。
 @freezed
 abstract class AIPermissionPolicyModel with _$AIPermissionPolicyModel {
   @JsonSerializable(explicitToJson: true)
   const factory AIPermissionPolicyModel({
     @Default([]) List<AIPermissionRuleModel> rules,
+    @Default(defaultAIPermissionMaxOpenSessions) int maxOpenSessions,
   }) = _AIPermissionPolicyModel;
 
   factory AIPermissionPolicyModel.fromJson(Map<String, dynamic> json) => _$AIPermissionPolicyModelFromJson(json);
 }
 
-const int _aiPermissionStorageVersion = 1;
+/// MCP 默认策略：静默只读，其余能力默认拒绝。
+const AIPermissionPolicyModel defaultMcpPermissionPolicy = AIPermissionPolicyModel(
+  rules: [
+    AIPermissionRuleModel(capability: AIPermissionCapability.sqlQuery, decision: AIPermissionDecision.allow),
+    AIPermissionRuleModel(capability: AIPermissionCapability.sqlModify, decision: AIPermissionDecision.deny),
+    AIPermissionRuleModel(capability: AIPermissionCapability.sqlDangerous, decision: AIPermissionDecision.deny),
+    AIPermissionRuleModel(capability: AIPermissionCapability.platformCreate, decision: AIPermissionDecision.deny),
+    AIPermissionRuleModel(capability: AIPermissionCapability.platformDelete, decision: AIPermissionDecision.deny),
+  ],
+  maxOpenSessions: defaultAIPermissionMaxOpenSessions,
+);
 
-String _aiPermissionActionToStorage(AIPermissionAction action) {
-  return switch (action) {
-    AIPermissionAction.query => 'query',
-    AIPermissionAction.read => 'read',
-    AIPermissionAction.write => 'write',
-    AIPermissionAction.update => 'update',
-    AIPermissionAction.delete => 'delete',
+/// 权限能力所属的领域。
+AIPermissionDomain aiPermissionDomainOf(AIPermissionCapability capability) {
+  return switch (capability) {
+    AIPermissionCapability.sqlQuery ||
+    AIPermissionCapability.sqlModify ||
+    AIPermissionCapability.sqlDangerous => AIPermissionDomain.sql,
+    AIPermissionCapability.platformCreate || AIPermissionCapability.platformDelete => AIPermissionDomain.platform,
   };
 }
 
-AIPermissionAction? _aiPermissionActionFromStorage(String raw) {
+/// 某一领域下的能力项，按展示顺序排列。
+List<AIPermissionCapability> aiPermissionCapabilitiesOf(AIPermissionDomain domain) {
+  return [
+    for (final capability in AIPermissionCapability.values)
+      if (aiPermissionDomainOf(capability) == domain) capability,
+  ];
+}
+
+String _aiPermissionCapabilityToStorage(AIPermissionCapability capability) {
+  return switch (capability) {
+    AIPermissionCapability.sqlQuery => 'sql.query',
+    AIPermissionCapability.sqlModify => 'sql.modify',
+    AIPermissionCapability.sqlDangerous => 'sql.dangerous',
+    AIPermissionCapability.platformCreate => 'platform.create',
+    AIPermissionCapability.platformDelete => 'platform.delete',
+  };
+}
+
+AIPermissionCapability? _aiPermissionCapabilityFromStorage(String raw) {
   return switch (raw) {
-    'query' => AIPermissionAction.query,
-    'read' => AIPermissionAction.read,
-    'write' => AIPermissionAction.write,
-    'update' => AIPermissionAction.update,
-    'delete' => AIPermissionAction.delete,
+    'sql.query' => AIPermissionCapability.sqlQuery,
+    'sql.modify' => AIPermissionCapability.sqlModify,
+    'sql.dangerous' => AIPermissionCapability.sqlDangerous,
+    'platform.create' => AIPermissionCapability.platformCreate,
+    'platform.delete' => AIPermissionCapability.platformDelete,
     _ => null,
   };
 }
@@ -122,11 +160,11 @@ AIPermissionDecision? _aiPermissionDecisionFromStorage(Object? raw) {
 String encodeAIPermissionPolicyStorage(AIPermissionPolicyModel policy) {
   return jsonEncode({
     'version': _aiPermissionStorageVersion,
+    'maxOpenSessions': policy.maxOpenSessions,
     'rules': [
       for (final rule in policy.rules)
         {
-          'permissionTypeId': rule.permissionTypeId,
-          'action': _aiPermissionActionToStorage(rule.action),
+          'capability': _aiPermissionCapabilityToStorage(rule.capability),
           'target': rule.target,
           'decision': _aiPermissionDecisionToStorage(rule.decision),
         },
@@ -136,8 +174,7 @@ String encodeAIPermissionPolicyStorage(AIPermissionPolicyModel policy) {
 
 /// Decodes a stored permission policy tolerance-first.
 ///
-/// Empty or malformed JSON falls back to the default policy. Invalid individual
-/// rules are skipped; an unknown decision is treated as deny for safety.
+/// 格式不正确时回落到默认策略；单条不合法规则会被跳过，未知决策按拒绝处理。
 AIPermissionPolicyModel decodeAIPermissionPolicyStorage(String? raw) {
   if (raw == null || raw.trim().isEmpty) return const AIPermissionPolicyModel();
   final Object? decoded;
@@ -147,38 +184,32 @@ AIPermissionPolicyModel decodeAIPermissionPolicyStorage(String? raw) {
     return const AIPermissionPolicyModel();
   }
   if (decoded is! Map) return const AIPermissionPolicyModel();
+  if (decoded['version'] != _aiPermissionStorageVersion) return const AIPermissionPolicyModel();
   final rawRules = decoded['rules'];
   if (rawRules is! List) return const AIPermissionPolicyModel();
   final rules = <AIPermissionRuleModel>[];
   for (final item in rawRules) {
     if (item is! Map) continue;
-    final permissionTypeId = item['permissionTypeId'];
-    final actionRaw = item['action'];
-    if (permissionTypeId is! String || actionRaw is! String) continue;
-    final action = _aiPermissionActionFromStorage(actionRaw);
-    if (action == null) continue;
+    final capabilityRaw = item['capability'];
+    if (capabilityRaw is! String) continue;
+    final capability = _aiPermissionCapabilityFromStorage(capabilityRaw);
+    if (capability == null) continue;
     final rawTarget = item['target'];
     if (rawTarget != null && rawTarget is! String) continue;
     final decision = _aiPermissionDecisionFromStorage(item['decision']) ?? AIPermissionDecision.deny;
     rules.add(
       AIPermissionRuleModel(
-        permissionTypeId: permissionTypeId,
-        action: action,
+        capability: capability,
         target: rawTarget as String?,
         decision: decision,
       ),
     );
   }
-  return AIPermissionPolicyModel(rules: rules);
-}
-
-/// 内置权限类型定义。
-abstract final class AIPermissionTypes {
-  static const toolCall = AIPermissionTypeModel(
-    id: 'tool_call',
-    category: 'tool_call',
-    description: 'Execute database tools from AI.',
-  );
+  final rawMaxSessions = decoded['maxOpenSessions'];
+  final maxOpenSessions = rawMaxSessions is int
+      ? rawMaxSessions.clamp(0, maxAIPermissionMaxOpenSessions)
+      : defaultAIPermissionMaxOpenSessions;
+  return AIPermissionPolicyModel(rules: rules, maxOpenSessions: maxOpenSessions);
 }
 
 /// 新增或替换一条同 key 的规则。
@@ -189,10 +220,7 @@ AIPermissionPolicyModel withAIPermissionRule(
   return policy.copyWith(
     rules: [
       for (final existing in policy.rules)
-        if (existing.permissionTypeId != rule.permissionTypeId ||
-            existing.action != rule.action ||
-            existing.target != rule.target)
-          existing,
+        if (existing.capability != rule.capability || existing.target != rule.target) existing,
       rule,
     ],
   );
@@ -200,19 +228,16 @@ AIPermissionPolicyModel withAIPermissionRule(
 
 /// 查找显式配置的规则，不处理默认策略与 headless 降级。
 ///
-/// 优先级：精确 target 规则 > (type, action) 通用规则。
+/// 优先级：精确 target 规则 > 能力通用规则。
 /// 同一 key 存在多条规则时取更严格的决策：deny > ask > allow。
 AIPermissionDecision? findPermissionDecision(
   AIPermissionPolicyModel policy, {
-  required String permissionTypeId,
-  required AIPermissionAction action,
+  required AIPermissionCapability capability,
   String? target,
 }) {
   AIPermissionDecision? generic;
   for (final rule in policy.rules) {
-    if (rule.permissionTypeId != permissionTypeId || rule.action != action) {
-      continue;
-    }
+    if (rule.capability != capability) continue;
     if (target != null && rule.target == target) {
       return rule.decision;
     }
@@ -238,34 +263,34 @@ int _strictness(AIPermissionDecision decision) => switch (decision) {
 };
 
 /// 默认权限决策。
-AIPermissionDecision defaultAIPermissionDecision(
-  AIPermissionTypeModel type,
-  AIPermissionAction action,
-) {
-  if (type.id != AIPermissionTypes.toolCall.id) {
-    return AIPermissionDecision.deny;
-  }
-  return switch (action) {
-    AIPermissionAction.query || AIPermissionAction.read => AIPermissionDecision.allow,
-    AIPermissionAction.write || AIPermissionAction.update || AIPermissionAction.delete => AIPermissionDecision.ask,
+AIPermissionDecision defaultAIPermissionDecision(AIPermissionCapability capability) {
+  return switch (capability) {
+    AIPermissionCapability.sqlQuery => AIPermissionDecision.allow,
+    AIPermissionCapability.sqlModify ||
+    AIPermissionCapability.sqlDangerous ||
+    AIPermissionCapability.platformCreate ||
+    AIPermissionCapability.platformDelete => AIPermissionDecision.ask,
   };
+}
+
+/// 设置会话上限并裁剪到合法范围。
+AIPermissionPolicyModel withAIPermissionMaxOpenSessions(AIPermissionPolicyModel policy, int value) {
+  return policy.copyWith(maxOpenSessions: value.clamp(0, maxAIPermissionMaxOpenSessions));
 }
 
 /// 解析一次权限请求：显式规则 > 默认策略，再按模式处理 `ask`。
 AIPermissionDecision resolveAIPermission({
   required AIPermissionPolicyModel policy,
-  required AIPermissionTypeModel type,
-  required AIPermissionAction action,
+  required AIPermissionCapability capability,
   String? target,
   AIPermissionMode mode = AIPermissionMode.interactive,
 }) {
   final configured = findPermissionDecision(
     policy,
-    permissionTypeId: type.id,
-    action: action,
+    capability: capability,
     target: target,
   );
-  final decision = configured ?? defaultAIPermissionDecision(type, action);
+  final decision = configured ?? defaultAIPermissionDecision(capability);
   if (mode == AIPermissionMode.headless && decision == AIPermissionDecision.ask) {
     return AIPermissionDecision.deny;
   }
@@ -277,8 +302,7 @@ AIPermissionDecision resolveAIPermission({
 abstract class AIPermissionApprovalRequestModel with _$AIPermissionApprovalRequestModel {
   const factory AIPermissionApprovalRequestModel({
     required String id,
-    required AIPermissionTypeModel type,
-    required AIPermissionAction action,
+    required AIPermissionCapability capability,
 
     /// 可选的具体目标，例如工具名。
     String? target,
@@ -289,15 +313,15 @@ abstract class AIPermissionApprovalRequestModel with _$AIPermissionApprovalReque
 class AIPermissionDeniedException implements Exception {
   const AIPermissionDeniedException({
     required this.toolName,
-    required this.action,
+    required this.capability,
     required this.message,
   });
 
   final String toolName;
-  final AIPermissionAction action;
+  final AIPermissionCapability capability;
   final String message;
 
-  Map<String, Object?> get data => {'tool': toolName, 'action': action.name};
+  Map<String, Object?> get data => {'tool': toolName, 'capability': capability.name};
 
   @override
   String toString() => message;
@@ -307,7 +331,7 @@ class AIPermissionDeniedException implements Exception {
 abstract class AIPermissionRepo {
   Future<void> authorizeTool({
     required String toolName,
-    required AIPermissionAction action,
+    required AIPermissionCapability capability,
     required AIPermissionPolicyModel permissions,
     required AIPermissionApprovalRequestModel Function() buildApprovalRequest,
     AIPermissionMode mode = AIPermissionMode.interactive,

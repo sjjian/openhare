@@ -52,7 +52,7 @@ class AIAgentApprovalCard extends ConsumerWidget {
             title: display.title,
             subtitle: [
               if (display.targetLabel?.isNotEmpty ?? false) display.targetLabel!,
-              aiPermissionActionLabel(l10n, permission.action),
+              aiPermissionCapabilityLabel(l10n, permission.capability),
             ].join(' · '),
             danger: display.danger,
           ),
@@ -240,8 +240,9 @@ _ApprovalDisplay _resolveApprovalDisplay(
   final permission = approval.permission;
   final toolCall = approval.toolCall;
   final method = toolCall.name.trim().isNotEmpty ? toolCall.name.trim() : (permission.target ?? '');
-  final action = permission.action;
-  final danger = action == AIPermissionAction.delete;
+  final capability = permission.capability;
+  final danger =
+      capability == AIPermissionCapability.sqlDangerous || capability == AIPermissionCapability.platformDelete;
   final rawArgs = _decodeApprovalArguments(toolCall.arguments);
   final params = rawArgs ?? const <String, Object?>{};
   final title = switch (method) {
@@ -260,7 +261,7 @@ _ApprovalDisplay _resolveApprovalDisplay(
     'ask' => l10n.ai_approval_ask,
     'run_script' => l10n.ai_approval_run_script,
     'show_widget' => l10n.ai_approval_show_widget,
-    _ => permission.type.description,
+    _ => l10n.ai_permissions,
   };
   final confirmLabel = switch (method) {
     'sessions_setSchema' || 'instances_update' => l10n.ai_tool_confirm_save,
