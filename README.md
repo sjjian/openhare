@@ -15,8 +15,8 @@ openhare is an AI-powered, cross-platform desktop SQL client with multi-database
 </p>
 
 <p align="center">
-  <img src="./product_ai_chat.png" alt="openhare AI chat screenshot" width="49%"/>
-  <img src="./product_db_session.png" alt="openhare database session screenshot" width="49%"/>
+  <img src="./product_ai_chat.png" alt="openhare AI chat screenshot" width="48%" border="1" hspace="4" vspace="4" style="border: 1px solid #d0d7de; border-radius: 6px;"/>
+  <img src="./product_db_session.png" alt="openhare database session screenshot" width="48%" border="1" hspace="4" vspace="4" style="border: 1px solid #d0d7de; border-radius: 6px;"/>
 </p>
 
 <p align="center">
