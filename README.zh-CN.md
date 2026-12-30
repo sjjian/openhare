@@ -15,8 +15,8 @@ openhare 是一款 AI 驱动的跨平台桌面 SQL 客户端，支持多数据�
 </p>
 
 <p align="center">
-  <img src="./product_ai_chat.png" alt="openhare AI 对话截图" width="48%" border="1" hspace="4" vspace="4" style="border: 1px solid #d0d7de; border-radius: 6px;"/>
-  <img src="./product_db_session.png" alt="openhare 数据库会话截图" width="48%" border="1" hspace="4" vspace="4" style="border: 1px solid #d0d7de; border-radius: 6px;"/>
+  <img src="./product_ai_chat.png" alt="openhare AI 对话截图" width="49%"/>
+  <img src="./product_db_session.png" alt="openhare 数据库会话截图" width="49%"/>
 </p>
 
 <p align="center">
