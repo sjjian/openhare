@@ -38,13 +38,6 @@ bool _shouldWaitAfter(AgentMessage message) {
   };
 }
 
-List<AgentMessage> _displayMessages(List<AgentMessage> messages) {
-  return [
-    for (final message in messages)
-      if (_shouldDisplayMessage(message)) message,
-  ];
-}
-
 class _AIChatGuide extends StatelessWidget {
   const _AIChatGuide();
 
@@ -336,6 +329,7 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
   Widget _buildMessage(
     AgentMessage message,
     int index,
+    int rawIndex,
     int visibleLength,
     AIWidgetDisplay widgetDisplay,
     Map<String, LlmToolCall> toolCallsById,
@@ -360,7 +354,7 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
         );
       case AgentToolMessage():
         if (message.toolResult?.kind == showWidgetToolName) {
-          final ownerSpec = widgetDisplay.byOwnerMessageIndex[index];
+          final ownerSpec = widgetDisplay.byOwnerMessageIndex[rawIndex];
           if (ownerSpec != null) {
             return AIWidgetCard(
               sessionId: widget.detail.sessionId,
@@ -368,7 +362,7 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
               busy: widget.detail.agent.busy,
             );
           }
-          if (widgetDisplay.hiddenUpdateMessageIndices.contains(index)) {
+          if (widgetDisplay.hiddenUpdateMessageIndices.contains(rawIndex)) {
             return const SizedBox.shrink();
           }
         }
@@ -408,7 +402,16 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
 
   @override
   Widget build(BuildContext context) {
-    final displayMessages = _displayMessages(widget.detail.messages);
+    final rawMessages = widget.detail.messages;
+    final displayMessages = <AgentMessage>[];
+    final displayRawIndices = <int>[];
+    for (var i = 0; i < rawMessages.length; i++) {
+      final message = rawMessages[i];
+      if (_shouldDisplayMessage(message)) {
+        displayMessages.add(message);
+        displayRawIndices.add(i);
+      }
+    }
     final agent = widget.detail.agent;
     final error = widget.detail.agent.error;
     final pendingQuestion = ref.watch(aiPendingQuestionProvider(widget.detail.sessionId));
@@ -416,7 +419,9 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
     final showWaiting =
         agent.busy && !agent.hasInteraction && (displayMessages.isEmpty || _shouldWaitAfter(displayMessages.last));
     final itemCount = displayMessages.length + (showWaiting ? 1 : 0);
-    final widgetDisplay = resolveWidgetDisplay(displayMessages);
+    // 解析 widget 时需要使用完整消息列表，因为只包含 toolCalls 的 assistant 消息
+    // 不会出现在 displayMessages 中，但仍承载 show_widget 的参数。
+    final widgetDisplay = resolveWidgetDisplay(rawMessages);
     final toolCallsById = <String, LlmToolCall>{};
     // Assistant messages with only tool calls are hidden from displayMessages,
     // but their calls are still needed to render tool input details.
@@ -454,6 +459,7 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
                             _buildMessage(
                               displayMessages[index],
                               index,
+                              displayRawIndices[index],
                               displayMessages.length,
                               widgetDisplay,
                               toolCallsById,
