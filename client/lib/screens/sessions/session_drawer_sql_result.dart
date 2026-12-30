@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:client/l10n/app_localizations.dart';
+import 'package:client/screens/sessions/session_drawer_detail_header.dart';
 import 'package:client/utils/file_type.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
@@ -81,57 +82,26 @@ class SessionDrawerSqlResultDetail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            height: bottomBarHeight + kSpacingTiny + kDividerThickness, // 与 SQL Result 标题栏整体高度对齐
-            padding: const EdgeInsets.symmetric(horizontal: kSpacingTiny),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: theme.dividerColor),
-              ),
-            ),
-            child: Row(
-              children: [
-                if (dataType != null)
-                  DataTypeIcon(type: dataType, size: kIconSizeSmall)
-                else
-                  Icon(Icons.grid_on, size: kIconSizeSmall, color: scheme.primary),
-                const SizedBox(width: kSpacingTiny),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Tooltip(
-                          message: title,
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
-                          ),
-                        ),
-                      ),
-                      if (typeLabel != null) ...[
-                        const SizedBox(width: kSpacingTiny),
-                        Text(
-                          typeLabel,
-                          style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ],
+          SessionDrawerDetailHeader(
+            leading: dataType != null
+                ? DataTypeIcon(type: dataType, size: kIconSizeSmall)
+                : Icon(Icons.grid_on, size: kIconSizeSmall, color: scheme.primary),
+            title: title,
+            subtitle: typeLabel == null
+                ? null
+                : Text(
+                    typeLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
                   ),
-                ),
-                RectangleIconButton.small(
-                  tooltip: l10n.sql_result_detail_copy_value,
-                  icon: Icons.copy_outlined,
-                  onPressed: canCopy ? _copyValue : null,
-                ),
-                RectangleIconButton.small(
-                  tooltip: l10n.sql_result_detail_close,
-                  icon: Icons.close,
-                  onPressed: onClose,
-                ),
-              ],
-            ),
+            actions: [
+              RectangleIconButton.small(
+                tooltip: l10n.sql_result_detail_copy_value,
+                icon: Icons.copy_outlined,
+                onPressed: canCopy ? _copyValue : null,
+              ),
+            ],
+            closeTooltip: l10n.sql_result_detail_close,
+            onClose: onClose,
           ),
           Expanded(child: _valueContent(context)),
         ],

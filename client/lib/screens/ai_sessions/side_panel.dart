@@ -485,7 +485,10 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
           Expanded(child: SqlResultEmptyView(message: l10n.ai_query_empty))
         else if (_showSqlCode)
           Expanded(
-            child: _ReadOnlySqlView(sql: query.query ?? '', dbType: dbSession.dbType),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 0, kSpacingSmall, kSpacingSmall),
+              child: _ReadOnlySqlView(sql: query.query ?? '', dbType: dbSession.dbType),
+            ),
           )
         else
           Expanded(child: _buildQueryBody(context, l10n, query.data, query)),

@@ -1,5 +1,6 @@
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/models/sessions.dart';
+import 'package:client/screens/sessions/session_drawer_detail_header.dart';
 import 'package:client/screens/sessions/session_drawer_sql_result.dart';
 import 'package:client/screens/sessions/session_operation_bar.dart';
 import 'package:client/services/sessions/session_controller.dart';
@@ -259,7 +260,6 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
 
   Widget _actionToolbar(BuildContext context, DataValueNode node) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final leading = <Widget>[];
     Widget? more;
 
@@ -345,38 +345,15 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
         addCopy();
     }
 
-    return Container(
-      height: bottomBarHeight + kSpacingTiny + kDividerThickness, // 与 SQL Result 标题栏整体高度对齐
-      padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: Theme.of(context).dividerColor),
-        ),
-      ),
-      child: Row(
-        children: [
-          _metaTypeIcon(context, node.metaType, size: kIconSizeSmall),
-          const SizedBox(width: kSpacingTiny),
-          Expanded(
-            child: Tooltip(
-              message: node.name,
-              child: Text(
-                node.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-          ),
-          ...leading,
-          if (more != null) more,
-          RectangleIconButton.small(
-            tooltip: l10n.close,
-            icon: Icons.close,
-            onPressed: _closeMetadataDetail,
-          ),
-        ],
-      ),
+    return SessionDrawerDetailHeader(
+      leading: _metaTypeIcon(context, node.metaType, size: kIconSizeSmall),
+      title: node.name,
+      actions: [
+        ...leading,
+        if (more != null) more,
+      ],
+      closeTooltip: l10n.close,
+      onClose: _closeMetadataDetail,
     );
   }
 
