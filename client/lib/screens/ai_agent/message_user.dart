@@ -16,15 +16,14 @@ class UserMessage extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: kSpacingSmall, top: kSpacingSmall),
       child: Align(
         alignment: Alignment.centerRight,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
+        child: IntrinsicWidth(
           child: Container(
             padding: const EdgeInsets.all(kSpacingSmall),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.secondaryContainer, // 用户消息卡片背景颜色
+              color: Theme.of(context).colorScheme.surfaceContainer, // 用户消息卡片背景颜色
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: Theme.of(context).colorScheme.outline, // 用户消息卡片边框颜色
+                color: Theme.of(context).colorScheme.outlineVariant, // 用户消息卡片边框颜色
               ),
             ),
             child: Column(

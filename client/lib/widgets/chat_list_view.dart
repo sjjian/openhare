@@ -215,14 +215,17 @@ class ChatListView extends StatelessWidget {
           ),
           if (chatScrollController.showGoToBottomButton)
             Positioned(
-              right: kSpacingMedium + 2, // +2 是为了与chat message 里的其他icon对齐
+              left: 0,
+              right: 0,
               bottom: kSpacingMedium,
-              child: FloatingActionButton.small(
-                heroTag: null,
-                onPressed: chatScrollController.goToBottom,
-                tooltip: AppLocalizations.of(context)!.button_tooltip_go_to_bottom,
-                backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-                child: Icon(Icons.keyboard_arrow_down, color: Theme.of(context).colorScheme.onSurface),
+              child: Center(
+                child: FloatingActionButton.small(
+                  heroTag: null,
+                  onPressed: chatScrollController.goToBottom,
+                  tooltip: AppLocalizations.of(context)!.button_tooltip_go_to_bottom,
+                  backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+                  child: Icon(Icons.keyboard_arrow_down, color: Theme.of(context).colorScheme.onSurface),
+                ),
               ),
             ),
         ],

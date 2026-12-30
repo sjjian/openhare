@@ -152,15 +152,15 @@ class _AIAgentComposerCardState extends ConsumerState<AIAgentComposerCard> {
             // 设置一个圆角
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surfaceContainerLowest, // 输入框背景色，与上方浮窗一致
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: Theme.of(context).colorScheme.outlineVariant, // 输入框边框颜色
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Theme.of(context).colorScheme.shadow.withValues(alpha: 0.12),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
+                  color: Theme.of(context).colorScheme.shadow.withValues(alpha: 0.06),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),

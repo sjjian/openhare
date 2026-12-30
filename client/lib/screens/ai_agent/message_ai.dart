@@ -9,13 +9,11 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 class AIMessage extends StatelessWidget {
   final AgentAssistantMessage message;
   final DatabaseType dbType;
-  final Function(String)? onRunSQL;
 
   const AIMessage({
     super.key,
     required this.message,
     required this.dbType,
-    this.onRunSQL,
   });
 
   Widget _buildContent(BuildContext context, String content) {
@@ -39,10 +37,8 @@ class AIMessage extends StatelessWidget {
           ),
           codeBuilder: (context, name, code, closed) {
             return SqlChatField(
-              name: name,
               codes: code,
               dbType: dbType,
-              onRun: (name == "sql" && onRunSQL != null) ? onRunSQL : null,
             );
           },
         ),
@@ -130,7 +126,7 @@ class _AIReasoningMessageState extends State<AIReasoningMessage> {
       margin: const EdgeInsets.only(top: kSpacingSmall),
       padding: const EdgeInsets.all(kSpacingSmall),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: scheme.outlineVariant),
       ),

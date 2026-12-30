@@ -397,6 +397,7 @@ class AIAgentService extends _$AIAgentService {
   /// 用户主动取消当前对话
   void cancelChat(AISessionId sessionId) {
     _settleInteractions(sessionId);
+    _dbSessions.cancelQueries(sessionId);
     unawaited(_sandbox.cancelSession(sessionId));
     unawaited(_agentRepo.cancel(sessionId));
     _notifyInteraction();

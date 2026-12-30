@@ -56,8 +56,8 @@ class SessionController {
       metadataDetailSplitViewCtrl: SplitViewController(
         secondSize: 0,
         firstMinSize: 80,
-        secondMinSize: 96,
-        initialSecondRatio: 0.5,
+        secondMinSize: 110,
+        initialSecondRatio: 0.4,
       ),
       // sql editor
       sqlEditorController: sqlEditorController,
@@ -126,6 +126,14 @@ class SQLResultController {
     if (cache.containsKey(resultId)) {
       cache[resultId]!.controller.dispose();
       cache.remove(resultId);
+    }
+  }
+
+  /// 清除某个会话所有结果表格的单元格选中状态。
+  static void clearSelectedCells(SessionId sessionId) {
+    for (final entry in cache.entries) {
+      if (entry.key.sessionId != sessionId) continue;
+      entry.value.controller.clearSelectedCell();
     }
   }
 }

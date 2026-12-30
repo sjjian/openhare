@@ -12,8 +12,9 @@ import 'package:flutter/material.dart';
 /// here without any typed result models.
 class ToolCallWidget extends StatefulWidget {
   final AgentToolMessage message;
+  final LlmToolCall? toolCall;
 
-  const ToolCallWidget({super.key, required this.message});
+  const ToolCallWidget({super.key, required this.message, this.toolCall});
 
   @override
   State<ToolCallWidget> createState() => _ToolCallWidgetState();
@@ -53,6 +54,20 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
     } catch (_) {
       return '$value';
     }
+  }
+
+  String _runScriptSource(Map<String, Object?> data) {
+    final existing = _text(data, 'source');
+    if (existing.isNotEmpty) return existing;
+    final raw = widget.toolCall?.arguments;
+    if (raw == null) return '';
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['source'] is String) {
+        return (decoded['source'] as String).trim();
+      }
+    } catch (_) {}
+    return '';
   }
 
   String _title(BuildContext context) {
@@ -137,7 +152,7 @@ class _ToolCallWidgetState extends State<ToolCallWidget> {
       );
     }
     if (_kind == 'run_script') {
-      final source = _text(data, 'source');
+      final source = _runScriptSource(data);
       final summary = _text(data, 'summary');
       final value = _formatValue(data['value']);
       return Column(

@@ -2,6 +2,7 @@ import 'package:client/models/sessions.dart';
 import 'package:client/services/sessions/session_conn.dart';
 import 'package:client/services/sessions/session_drawer.dart';
 import 'package:client/services/sessions/session_controller.dart';
+import 'package:client/services/sessions/session_metadata.dart';
 import 'package:client/services/sessions/session_sql_result.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/data_grid.dart';
@@ -46,13 +47,30 @@ class SqlResultTables extends ConsumerWidget {
                         label: "${model.results[i].resultId.value}",
                         selected: model.results[i] == model.selected,
                         onTap: () {
+                          final result = model.results[i];
                           final sqlResultsServices = ref.read(sQLResultsServicesProvider.notifier);
+                          final switching = result.resultId != model.selected?.resultId;
 
-                          sqlResultsServices.selectSQLResult(model.results[i].resultId);
+                          sqlResultsServices.selectSQLResult(result.resultId);
+                          if (switching &&
+                              ref.read(sessionDrawerServicesProvider(model.sessionId)).detailMode ==
+                                  DrawerDetailMode.sqlResult) {
+                            ref.read(sessionDrawerServicesProvider(model.sessionId).notifier).clearSqlResult();
+                            SQLResultController.clearSelectedCells(model.sessionId);
+                          }
                         },
                         onDeleted: () {
+                          final result = model.results[i];
+                          final deletingSelected = model.selected?.resultId == result.resultId;
                           final sqlResultsServices = ref.read(sQLResultsServicesProvider.notifier);
-                          sqlResultsServices.deleteSQLResult(model.results[i].resultId);
+                          sqlResultsServices.deleteSQLResult(result.resultId);
+                          if (deletingSelected) {
+                            if (ref.read(sessionDrawerServicesProvider(model.sessionId)).detailMode ==
+                                DrawerDetailMode.sqlResult) {
+                              ref.read(sessionDrawerServicesProvider(model.sessionId).notifier).clearSqlResult();
+                            }
+                            SQLResultController.clearSelectedCells(model.sessionId);
+                          }
                         },
                         avatar: (model.results[i] != model.selected && model.results[i].state == SQLExecuteState.init)
                             ? const Loading.small()
@@ -118,6 +136,7 @@ class SqlResultTable extends ConsumerWidget {
         horizontalScrollGroup: controller.horizontalScrollGroup,
         verticalScrollGroup: controller.verticalScrollGroup,
         onCellTap: (postion) {
+          ref.read(selectedMetadataTreeNodeProvider.notifier).clear();
           ref
               .read(sessionDrawerServicesProvider(model.resultId.sessionId).notifier)
               .showSQLResult(

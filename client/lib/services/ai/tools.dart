@@ -7,7 +7,6 @@ import 'package:client/models/ai_session.dart';
 import 'package:client/models/ai_tools.dart';
 import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
-import 'package:client/models/sql_result_detail.dart';
 import 'package:js_sandbox/js_sandbox.dart';
 import 'package:client/services/ai/db_session.dart';
 import 'package:client/services/ai/widget.dart';
@@ -24,8 +23,9 @@ const askLlmTool = LlmTool(
       'Asks the user to pick one or more options before continuing. '
       'Pass question and 2–6 options of {id, label}. multiple=true allows '
       'several selections. allowCustom defaults to true and keeps a free-form '
-      'answer field. Use this when a decision is ambiguous or the user should '
-      'choose between concrete alternatives.',
+      'answer field (id "custom"). Returns the selected id/label, or ids/labels '
+      'for multiple selection. Use this when a decision is ambiguous or the '
+      'user should choose between concrete alternatives.',
   parameters: {
     'type': 'object',
     'properties': {
@@ -55,6 +55,7 @@ const askLlmTool = LlmTool(
       },
     },
     'required': ['question', 'options'],
+    'additionalProperties': false,
   },
 );
 
@@ -167,15 +168,47 @@ Map<String, Object?>? decodeToolArgs(String argumentsJson) {
   return null;
 }
 
+Map<String, Object?> _objectSchema(
+  Map<String, Object?> properties, {
+  List<String> required = const [],
+}) => {
+  'type': 'object',
+  'properties': properties,
+  'required': required,
+  'additionalProperties': false,
+};
+
+Map<String, Object?> _strProperty(String description) => {
+  'type': 'string',
+  'description': description,
+};
+
+Map<String, Object?> _intProperty(
+  String description, {
+  int? minimum,
+  int? maximum,
+  int? defaultValue,
+}) => {
+  'type': 'integer',
+  'description': description,
+  if (minimum != null) 'minimum': minimum,
+  if (maximum != null) 'maximum': maximum,
+  if (defaultValue != null) 'default': defaultValue,
+};
+
+List<String> get _databaseTypeNames => [for (final type in DatabaseType.values) type.name];
+List<String> get _queryStateNames => [for (final state in SQLExecuteState.values) state.name];
+
 const String runScriptToolDescription = '''
-Execute a JavaScript snippet in an isolated QuickJS sandbox for in-memory computation over one or more tables.
-The sandbox has no file system, network, Node APIs or database access. Inside the script, call await getQueryResult(queryId)
-to load the rows and columns of a completed query as an in-memory table; combine, filter or aggregate multiple tables in memory.
-Return only a small JSON-safe summary; query results stay in the session and can be loaded by queryId.
+Execute a JavaScript snippet in an isolated QuickJS sandbox for in-memory computation over one or more query results.
+The script runs as an async function body with a 30 second timeout; there is no file system, network, Node API or database access.
+Inside the script, call await getQueryResult(queryId) with the exact opaque queryId string returned by the query tools; combine, filter or aggregate tables in memory.
+Only the JSON-safe return value is sent back (at most 16KB; larger values are replaced by a truncated preview).
+console.log is ignored. Return only a small summary; query results stay in the session.
 ''';
 
 const String kSandboxApiDocumentation =
-    'getQueryResult(queryId) — Load the rows and columns of a completed query as an in-memory table.';
+    'await getQueryResult(queryId) — Load one finished query result into memory. queryId is the exact opaque string returned by the query tools (do not convert it to a number). Returns {queryId, sessionId, state, columns:[{name,type}], rows:[[string]], rowCount}; queryId and sessionId are opaque id strings. Cell values are strings. Up to 100 calls are allowed per script.';
 
 LlmTool buildRunScriptLlmTool(String apiDocumentation) => LlmTool(
   name: runScriptToolName,
@@ -186,10 +219,11 @@ LlmTool buildRunScriptLlmTool(String apiDocumentation) => LlmTool(
       'source': {
         'type': 'string',
         'description':
-            'JavaScript source executed as an async function body. Use await getQueryResult(queryId) for query tables and `return` a JSON-safe value.',
+            'JavaScript source executed as an async function body. Use await getQueryResult(queryId) for query tables and `return` a JSON-safe value (max 16KB).',
       },
     },
     'required': ['source'],
+    'additionalProperties': false,
   },
 );
 
@@ -203,11 +237,10 @@ RunScriptToolInputModel? decodeRunScriptInput(String argumentsJson) {
   }
 }
 
-RunScriptToolOutputModel _runScriptOutput(String source, ScriptRunResult result) {
+RunScriptToolOutputModel _runScriptOutput(ScriptRunResult result) {
   if (result.ok) {
     return RunScriptToolOutputModel(
       status: ToolResultStatus.ok,
-      source: source,
       value: result.value,
       summary: 'Script completed',
     );
@@ -216,8 +249,7 @@ RunScriptToolOutputModel _runScriptOutput(String source, ScriptRunResult result)
   final errorCode = result.errorCode ?? '';
   return RunScriptToolOutputModel(
     status: result.cancelled ? ToolResultStatus.cancelled : ToolResultStatus.failed,
-    source: source,
-    error: error,
+    error: error.length > 2000 ? '${error.substring(0, 2000)}…' : error,
     errorCode: errorCode.isEmpty ? null : errorCode,
   );
 }
@@ -277,7 +309,7 @@ class RunScriptTool extends AITool {
       );
     }
     final result = await runScript(source);
-    return _runScriptOutput(source, result);
+    return _runScriptOutput(result);
   }
 
   @override
@@ -325,6 +357,8 @@ Use run_script first to query or aggregate data, then call show_widget with one 
 The meta JSON is validated against the dynamic_widget component documentation; validation errors include a field path so you can fix the arguments and retry.
 Use the same widgetId to update an existing widget in place; omit widgetId to create a new one.
 Call this tool only when a visual dashboard, chart, metric, or table is helpful; ordinary answers should stay plain text.
+The input payload must be at most 256KB and widgetId at most 120 characters.
+Returns the widgetId so later calls can update the same widget; validation errors include an errorCode and field path.
 ''';
 
 LlmTool buildShowWidgetLlmTool() => LlmTool(
@@ -347,6 +381,7 @@ LlmTool buildShowWidgetLlmTool() => LlmTool(
       },
     },
     'required': ['root'],
+    'additionalProperties': false,
   },
 );
 
@@ -382,16 +417,10 @@ class ShowWidgetTool extends AITool {
     }
     try {
       final inputModel = normalizeInput(input);
-      final meta = <String, Object?>{
-        'widgetId': inputModel.widgetId,
-        if (inputModel.title != null && inputModel.title!.isNotEmpty) 'title': inputModel.title,
-        'root': inputModel.root,
-      };
       return ShowWidgetToolOutputModel(
         status: ToolResultStatus.ok,
         widgetId: inputModel.widgetId,
         title: inputModel.title,
-        widget: meta,
         summary: 'Widget rendered',
       );
     } on DynamicWidgetValidationException catch (error) {
@@ -478,7 +507,7 @@ class AISandboxRuntime {
   Future<ScriptRunResult> run({
     required AISessionId sessionId,
     required String source,
-    required Future<Map<String, Object?>> Function(int queryId) getQueryResult,
+    required Future<Map<String, Object?>> Function(String queryId) getQueryResult,
     int maxApiCalls = 100,
     int maxResultBytes = 16384,
   }) async {
@@ -505,9 +534,9 @@ class AISandboxRuntime {
       }
       apiCalls++;
       final rawQueryId = params['queryId'];
-      final queryId = rawQueryId is num ? rawQueryId.toInt() : int.tryParse('$rawQueryId');
-      if (queryId == null) {
-        throw const ScriptCallException('invalid_arguments', '"queryId" must be a number.');
+      final queryId = rawQueryId == null ? '' : '$rawQueryId'.trim();
+      if (queryId.isEmpty) {
+        throw const ScriptCallException('invalid_arguments', '"queryId" must be a non-empty string.');
       }
       try {
         return await getQueryResult(queryId);
@@ -582,14 +611,31 @@ AIPermissionApprovalRequestModel _buildApprovalRequest({
   );
 }
 
+Object? _redactApprovalValue(Object? value) {
+  if (value is Map) {
+    return {
+      for (final entry in value.entries)
+        '${entry.key}': '${entry.key}'.toLowerCase() == 'password' ? '***' : _redactApprovalValue(entry.value),
+    };
+  }
+  if (value is List) return [for (final item in value) _redactApprovalValue(item)];
+  return value;
+}
+
+Map<String, Object?> _redactedApprovalParams(Map<String, Object?> params) {
+  final redacted = _redactApprovalValue(params);
+  return redacted is Map ? Map<String, Object?>.from(redacted) : params;
+}
+
 String? _approvalPreview(Map<String, Object?> params) {
-  final sql = _optionalParamString(params, 'sql');
+  final safeParams = _redactedApprovalParams(params);
+  final sql = _optionalParamString(safeParams, 'sql');
   if (sql != null) return sql;
-  final patch = params['patch'];
+  final patch = safeParams['patch'];
   if (patch is Map) return const JsonEncoder.withIndent('  ').convert(patch);
-  if (params.isEmpty) return null;
+  if (safeParams.isEmpty) return null;
   try {
-    final encoded = const JsonEncoder.withIndent('  ').convert(params);
+    final encoded = const JsonEncoder.withIndent('  ').convert(safeParams);
     return encoded.length > 4000 ? '${encoded.substring(0, 4000)}\n…' : encoded;
   } catch (_) {
     return null;
@@ -602,10 +648,10 @@ String? _approvalTargetLabel(
   Map<String, Object?> params,
 ) {
   try {
-    if (toolName.startsWith('sessions_') || toolName == 'queries_run') {
-      final dbSessionId = _optionalParamSessionId(params);
-      if (dbSessionId != null) {
-        final session = context.dbSessions.dbSessionOf(context.sessionId, dbSessionId);
+    if (toolName.startsWith('sessions_') || toolName == 'queries_run' || toolName == 'queries_list') {
+      final publicSessionId = _optionalParamString(params, 'sessionId');
+      if (publicSessionId != null) {
+        final session = context.dbSessions.dbSessionByPublicId(context.sessionId, publicSessionId);
         if (session != null) {
           return [session.instanceName, if (session.schema != null) session.schema!.toString()].join(' / ');
         }
@@ -632,16 +678,6 @@ String? _optionalParamString(Map<String, Object?> params, String key) {
   if (value == null) return null;
   final text = '$value'.trim();
   return text.isEmpty ? null : text;
-}
-
-SessionId? _optionalParamSessionId(Map<String, Object?> params) {
-  final raw = params['sessionId'];
-  if (raw == null) return null;
-  final text = '$raw'.trim();
-  if (text.isEmpty) return null;
-  final parsed = int.tryParse(text);
-  if (parsed == null) return null;
-  return SessionId(value: parsed);
 }
 
 typedef AIToolApprovalHandler = Future<bool> Function(AIPermissionApprovalRequestModel request);
@@ -707,10 +743,35 @@ abstract class AITool {
   bool get exposeToMcp => true;
 
   /// Converts one successful [execute] value into a tool result envelope.
-  ToolResult buildToolResult(Object? value) => ToolResult.ok(name, data: jsonEncode({'ok': true, 'value': value}));
+  ///
+  /// Returning `null` from [execute] means a plain successful action and is
+  /// projected as `{"ok": true}`. Map values are merged into the top-level
+  /// object, and scalar/other values are kept under `value`.
+  ToolResult buildToolResult(Object? value) {
+    if (value == null) return ToolResult.ok(name, data: jsonEncode({'ok': true}));
+    if (value is Map) {
+      return ToolResult.ok(
+        name,
+        data: jsonEncode({
+          'ok': true,
+          for (final entry in value.entries) '${entry.key}': entry.value,
+        }),
+      );
+    }
+    return ToolResult.ok(name, data: jsonEncode({'ok': true, 'value': value}));
+  }
 
   /// Converts one successful [execute] value into the MCP tool call payload.
-  Map<String, Object?> toMcpResult(Object? value) => {'ok': true, 'value': value};
+  Map<String, Object?> toMcpResult(Object? value) {
+    if (value == null) return {'ok': true};
+    if (value is Map) {
+      return {
+        'ok': true,
+        for (final entry in value.entries) '${entry.key}': entry.value,
+      };
+    }
+    return {'ok': true, 'value': value};
+  }
 
   Future<void> valid(
     AIToolContext context,
@@ -803,8 +864,11 @@ AIPermissionAction _sqlAction(
   final sql = input.sql;
   var dialect = DialectType.mysql;
   try {
-    final session = dbSessions.dbSessionOf(sessionId, SessionId(value: input.sessionId));
-    if (session != null) dialect = session.dbType.dialectType;
+    final dbSessionId = dbSessions.resolveSessionId(sessionId, input.sessionId);
+    if (dbSessionId != null) {
+      final session = dbSessions.dbSessionOf(sessionId, dbSessionId);
+      if (session != null) dialect = session.dbType.dialectType;
+    }
   } catch (_) {}
   return _classifySqlAction(sql, dialect);
 }
@@ -819,8 +883,8 @@ InstanceModel? _findInstance(InstancesServices instances, Object? raw) {
   return instances.getInstanceByName(text);
 }
 
-Map<String, Object?> _sessionJson(AIDBSessionModel session) => {
-  'sessionId': session.id.value,
+Map<String, Object?> _sessionJson(AIToolContext context, AIDBSessionModel session) => {
+  'sessionId': context.dbSessions.publicSessionId(context.sessionId, session.id),
   'instanceId': session.instanceId.value,
   'instance': session.instanceName,
   'dbType': session.dbType.name,
@@ -829,26 +893,7 @@ Map<String, Object?> _sessionJson(AIDBSessionModel session) => {
   'error': session.error,
 };
 
-Map<String, Object?> _queryJson(SQLResultDetailModel query) {
-  final data = query.data;
-  return {
-    'queryId': query.resultId.value,
-    'sessionId': query.resultId.sessionId.value,
-    'sql': query.query ?? '',
-    'state': query.state.name,
-    if (query.executeTime != null) 'executeTimeMs': query.executeTime!.inMilliseconds,
-    if (query.error != null) 'error': query.error,
-    if (query.errorCode != null) 'errorCode': query.errorCode,
-    if (data != null) 'affectedRows': data.affectedRows.toString(),
-    'columns': [
-      for (final column in data?.columns ?? const <BaseQueryColumn>[])
-        {'name': column.name, 'type': column.dataType().name},
-    ],
-    'rowCount': data?.rows.length ?? 0,
-  };
-}
-
-Map<String, Object?> _sanitizedInstance(InstanceModel instance) => {
+Map<String, Object?> _instanceDetailJson(InstanceModel instance) => {
   'id': instance.id.value,
   'name': instance.name,
   'dbType': instance.dbType.name,
@@ -859,25 +904,30 @@ Map<String, Object?> _sanitizedInstance(InstanceModel instance) => {
     network: (host, port) => {'host': host, 'port': port},
     dbFile: (file) => {'file': file},
   ),
-  'custom': instance.custom,
-  'initQueries': instance.initQuerys,
   'activeSchemas': [for (final schema in instance.activeSchemas) schema.toString()],
 };
 
-AIDBSessionModel _sessionFor(AIToolContext context, int sessionId) {
-  final session = context.dbSessions.dbSessionOf(context.sessionId, SessionId(value: sessionId));
-  if (session == null) {
-    throw ScriptCallException('session_not_found', 'Unknown database session: $sessionId');
+SessionId _requireDbSessionId(AIToolContext context, String publicSessionId) {
+  final resolved = context.dbSessions.resolveSessionId(context.sessionId, publicSessionId);
+  if (resolved == null) {
+    throw ScriptCallException(
+      'session_not_found',
+      'Unknown database session: $publicSessionId. Session ids are only valid for the current app run; call sessions_list to get current ids.',
+    );
   }
-  return session;
+  return resolved;
 }
 
-List<MetaDataNode> _metadataRoots(InstanceMetadataModel metadata, String? schemaText) {
-  final text = schemaText?.trim() ?? '';
-  if (text.isEmpty) return metadata.metadata;
-  final node = getNodeByDatabaseRef(metadata.metadata, DatabaseRef.fromString(text));
-  if (node == null) return const [];
-  return node.items ?? [node];
+AIDBSessionModel _sessionFor(AIToolContext context, String publicSessionId) {
+  final dbSessionId = _requireDbSessionId(context, publicSessionId);
+  final session = context.dbSessions.dbSessionOf(context.sessionId, dbSessionId);
+  if (session == null) {
+    throw ScriptCallException(
+      'session_not_found',
+      'Unknown database session: $publicSessionId. Session ids are only valid for the current app run; call sessions_list to get current ids.',
+    );
+  }
+  return session;
 }
 
 List<String> _parseInitQueries(Object? raw) {
@@ -896,6 +946,34 @@ List<String> _parseInitQueries(Object? raw) {
   ];
 }
 
+int _listLimit(int? raw, {int defaultValue = 50, int max = 200}) {
+  return (raw ?? defaultValue).clamp(1, max);
+}
+
+String? _dbTypeFilter(String? raw) {
+  final text = raw?.trim() ?? '';
+  if (text.isEmpty) return null;
+  if (!_databaseTypeNames.contains(text)) {
+    throw ScriptCallException(
+      'invalid_arguments',
+      'Unknown dbType "$text". Expected one of: ${_databaseTypeNames.join(', ')}.',
+    );
+  }
+  return text;
+}
+
+String? _queryStateFilter(String? raw) {
+  final text = raw?.trim() ?? '';
+  if (text.isEmpty) return null;
+  if (!_queryStateNames.contains(text)) {
+    throw ScriptCallException(
+      'invalid_arguments',
+      'Unknown query state "$text". Expected one of: ${_queryStateNames.join(', ')}.',
+    );
+  }
+  return text;
+}
+
 class SessionsListTool extends AITool {
   const SessionsListTool();
 
@@ -903,20 +981,63 @@ class SessionsListTool extends AITool {
   String get name => 'sessions_list';
 
   @override
-  String get signature => 'sessions_list()';
+  String get signature => 'sessions_list({instance?, dbType?, limit?})';
 
   @override
-  String get description => 'List database sessions opened in this AI session.';
+  String get description =>
+      'List opaque ids of database sessions opened in this AI session. '
+      'Optional filters: instance (name or id), dbType, and limit (default 50, max 200). '
+      'Returns {sessionIds: [string], total, truncated}; pass a returned id verbatim and call sessions_get for details.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
 
   @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema({
+      'instance': {
+        'type': ['integer', 'string'],
+        'description': 'Optional instance id or name filter.',
+      },
+      'dbType': {
+        'type': 'string',
+        'enum': _databaseTypeNames,
+        'description': 'Optional database type filter.',
+      },
+      'limit': _intProperty(
+        'Maximum number of ids to return (default 50, max 200).',
+        minimum: 1,
+        maximum: 200,
+        defaultValue: 50,
+      ),
+    }),
+  );
+
+  @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
+    final data = _decodeInput(input, SessionsListToolInputModel.fromJson);
+    final instanceText = _optionalText(data.instance?.toString());
+    final dbType = _dbTypeFilter(data.dbType);
+    final limit = _listLimit(data.limit);
+    final sessions = context.dbSessions.dbSessionsOf(context.sessionId).where((session) {
+      if (dbType != null && session.dbType.name != dbType) return false;
+      if (instanceText != null) {
+        final numeric = int.tryParse(instanceText);
+        final matchesId = numeric != null && session.instanceId.value == numeric;
+        final matchesName = session.instanceName.toLowerCase() == instanceText.toLowerCase();
+        if (!matchesId && !matchesName) return false;
+      }
+      return true;
+    }).toList()..sort((a, b) => a.id.value.compareTo(b.id.value));
+    final ids = [
+      for (final session in sessions.take(limit)) context.dbSessions.publicSessionId(context.sessionId, session.id),
+    ];
     return {
-      'sessions': [
-        for (final session in context.dbSessions.dbSessionsOf(context.sessionId)) _sessionJson(session),
-      ],
+      'sessionIds': ids,
+      'total': sessions.length,
+      'truncated': sessions.length > limit,
     };
   }
 }
@@ -931,20 +1052,29 @@ class SessionsGetTool extends AITool {
   String get signature => 'sessions_get(sessionId)';
 
   @override
-  String get description => 'Get one database session by id.';
+  String get description =>
+      'Get details of one database session by its opaque sessionId string from sessions_list/sessions_open. '
+      'Returns instance id/name, dbType, current schema, connection state and error.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
 
   @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'sessionId': _strProperty('Opaque database session id string from sessions_list/sessions_open.'),
+      },
+      required: ['sessionId'],
+    ),
+  );
+
+  @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
     final data = _decodeInput(input, SessionsGetToolInputModel.fromJson);
-    final dbSessionId = SessionId(value: data.sessionId);
-    final session = context.dbSessions.dbSessionOf(context.sessionId, dbSessionId);
-    if (session == null) {
-      throw ScriptCallException('session_not_found', 'Unknown database session: ${dbSessionId.value}');
-    }
-    return _sessionJson(session);
+    return _sessionJson(context, _sessionFor(context, data.sessionId));
   }
 }
 
@@ -959,10 +1089,27 @@ class SessionsOpenTool extends AITool {
 
   @override
   String get description =>
-      'Open a database session for a saved instance in this AI session. `instance` accepts a name or id.';
+      'Open a database session for a saved instance in this AI session (reuses an existing session for the same instance and schema). '
+      '`instance` accepts an instance name or id; schema is optional. Returns {sessionId}.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
+
+  @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'instance': {
+          'type': ['integer', 'string'],
+          'description': 'Saved instance name or id.',
+        },
+        'schema': _strProperty('Optional schema/database reference for the new session.'),
+      },
+      required: ['instance'],
+    ),
+  );
 
   @override
   Future<void> valid(AIToolContext context, Map<String, Object?> input) async {
@@ -985,7 +1132,7 @@ class SessionsOpenTool extends AITool {
       instanceId: instance.id,
       schema: schemaText == null ? null : DatabaseRef.fromString(schemaText),
     );
-    return _sessionJson(session);
+    return {'sessionId': context.dbSessions.publicSessionId(context.sessionId, session.id)};
   }
 }
 
@@ -999,17 +1146,30 @@ class SessionsCloseTool extends AITool {
   String get signature => 'sessions_close(sessionId)';
 
   @override
-  String get description => 'Close a database session.';
+  String get description =>
+      'Close a database session by its opaque sessionId string, cancelling its running queries. Returns {ok: true}.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
 
   @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'sessionId': _strProperty('Opaque database session id string from sessions_list/sessions_open.'),
+      },
+      required: ['sessionId'],
+    ),
+  );
+
+  @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
     final data = _decodeInput(input, SessionsCloseToolInputModel.fromJson);
-    final dbSessionId = SessionId(value: data.sessionId);
+    final dbSessionId = _requireDbSessionId(context, data.sessionId);
     await context.dbSessions.closeSession(context.sessionId, dbSessionId);
-    return {'sessionId': dbSessionId.value, 'closed': true};
+    return null;
   }
 }
 
@@ -1023,10 +1183,24 @@ class SessionsSetSchemaTool extends AITool {
   String get signature => 'sessions_setSchema(sessionId, schema)';
 
   @override
-  String get description => 'Switch the current schema/database of a database session.';
+  String get description =>
+      'Switch the current schema/database of a database session by sessionId string. Returns {ok: true}.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.update;
+
+  @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'sessionId': _strProperty('Opaque database session id string from sessions_list/sessions_open.'),
+        'schema': _strProperty('Target schema/database reference.'),
+      },
+      required: ['sessionId', 'schema'],
+    ),
+  );
 
   @override
   Future<void> valid(AIToolContext context, Map<String, Object?> input) async {
@@ -1039,164 +1213,14 @@ class SessionsSetSchemaTool extends AITool {
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
     final data = _decodeInput(input, SessionsSetSchemaToolInputModel.fromJson);
     final schema = _requireStringValue(data.schema, 'schema');
-    final session = await context.dbSessions.setSessionSchema(
-      context.sessionId,
-      SessionId(value: data.sessionId),
-      schema,
-    );
-    return _sessionJson(session);
+    final dbSessionId = _requireDbSessionId(context, data.sessionId);
+    await context.dbSessions.setSessionSchema(context.sessionId, dbSessionId, schema);
+    return null;
   }
 }
 
-class SessionsListSchemasTool extends AITool {
-  const SessionsListSchemasTool();
-
-  @override
-  String get name => 'sessions_listSchemas';
-
-  @override
-  String get signature => 'sessions_listSchemas(sessionId)';
-
-  @override
-  String get description => 'List schemas/databases available on the instance of a database session.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
-  Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, SessionsListSchemasToolInputModel.fromJson);
-    final session = _sessionFor(context, data.sessionId);
-    final metadata = await context.instances.getMetadata(session.instanceId);
-    return {
-      'sessionId': session.id.value,
-      'instance': session.instanceName,
-      'dbType': session.dbType.name,
-      'version': metadata.version,
-      'schemas': [for (final schema in metadata.schemas) schema.toString()],
-    };
-  }
-}
-
-class SessionsListTablesTool extends AITool {
-  const SessionsListTablesTool();
-
-  @override
-  String get name => 'sessions_listTables';
-
-  @override
-  String get signature => 'sessions_listTables(sessionId, {schema?})';
-
-  @override
-  String get description => 'List tables of a database session, optionally narrowed to a schema/database reference.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
-  Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, SessionsListTablesToolInputModel.fromJson);
-    final session = _sessionFor(context, data.sessionId);
-    final schemaText = _optionalText(data.schema) ?? session.schema?.toString();
-    final metadata = await context.instances.getMetadata(session.instanceId);
-    final roots = _metadataRoots(metadata, schemaText);
-    if (schemaText != null && schemaText.trim().isNotEmpty && roots.isEmpty) {
-      throw ScriptCallException('schema_not_found', 'Schema not found: $schemaText');
-    }
-    final tables = <Map<String, Object?>>[];
-    void walk(MetaDataNode node, String? database, String? schema) {
-      var db = database;
-      var sc = schema;
-      if (node.type == MetaType.database) db = node.value;
-      if (node.type == MetaType.schema) sc = node.value;
-      if (node.type == MetaType.table && tables.length < 500) {
-        tables.add({
-          'name': node.value,
-          if (db != null) 'database': db,
-          if (sc != null) 'schema': sc,
-        });
-      }
-      for (final child in node.items ?? const <MetaDataNode>[]) {
-        walk(child, db, sc);
-      }
-    }
-
-    for (final root in roots) {
-      walk(root, null, null);
-    }
-    return {
-      'sessionId': session.id.value,
-      'schema': schemaText,
-      'tableCount': tables.length,
-      'tables': tables,
-    };
-  }
-}
-
-class SessionsListColumnsTool extends AITool {
-  const SessionsListColumnsTool();
-
-  @override
-  String get name => 'sessions_listColumns';
-
-  @override
-  String get signature => 'sessions_listColumns(sessionId, table, {schema?})';
-
-  @override
-  String get description => 'List columns and data types of a table in a database session.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
-  Future<void> valid(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, SessionsListColumnsToolInputModel.fromJson);
-    await super.valid(context, input);
-    _requireStringValue(data.table, 'table');
-  }
-
-  @override
-  Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, SessionsListColumnsToolInputModel.fromJson);
-    final session = _sessionFor(context, data.sessionId);
-    final tableName = _requireStringValue(data.table, 'table');
-    final schemaText = _optionalText(data.schema) ?? session.schema?.toString();
-    final metadata = await context.instances.getMetadata(session.instanceId);
-    final roots = _metadataRoots(metadata, schemaText);
-    MetaDataNode? tableNode;
-    void find(MetaDataNode node) {
-      if (tableNode != null) return;
-      if (node.type == MetaType.table && node.value == tableName) {
-        tableNode = node;
-        return;
-      }
-      for (final child in node.items ?? const <MetaDataNode>[]) {
-        find(child);
-      }
-    }
-
-    for (final root in roots) {
-      find(root);
-      if (tableNode != null) break;
-    }
-    if (tableNode == null) {
-      throw ScriptCallException('table_not_found', 'Table not found: $tableName');
-    }
-    final columns = <Map<String, Object?>>[];
-    for (final child in tableNode!.items ?? const <MetaDataNode>[]) {
-      if (child.type != MetaType.column) continue;
-      final dataType =
-          child.props[MetaDataPropType.dataType]?.value ?? child.props[MetaDataPropType.dataTypeName]?.value ?? '';
-      columns.add({'name': child.value, 'data_type': '$dataType'});
-    }
-    return {
-      'sessionId': session.id.value,
-      'table': tableName,
-      'schema': schemaText,
-      'columns': columns,
-    };
-  }
-}
+bool _isTerminalQueryState(SQLExecuteState state) =>
+    state == SQLExecuteState.done || state == SQLExecuteState.error || state == SQLExecuteState.cancel;
 
 class QueriesRunTool extends AITool {
   const QueriesRunTool();
@@ -1209,11 +1233,25 @@ class QueriesRunTool extends AITool {
 
   @override
   String get description =>
-      'Submit SQL to a database session. Returns a queryId immediately; read status/result with that id. '
+      'Execute SQL synchronously in a database session. Waits for the query to finish, stores the result in the session and returns {queryId} as an opaque string. '
+      'On SQL failure returns an error. Use queries_list to find query ids and run_script with getQueryResult(queryId) to read rows/columns; pass ids verbatim. '
       'DQL is a query capability; writes/updates modify data and dangerous SQL is destructive.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.query;
+
+  @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'sessionId': _strProperty('Opaque database session id string from sessions_list/sessions_open.'),
+        'sql': _strProperty('SQL statement(s) to execute in that session.'),
+      },
+      required: ['sessionId', 'sql'],
+    ),
+  );
 
   @override
   AIPermissionAction? resolvePermissionAction(AIToolContext context, Map<String, Object?> input) {
@@ -1232,85 +1270,31 @@ class QueriesRunTool extends AITool {
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
     final data = _decodeInput(input, QueriesRunToolInputModel.fromJson);
     final sql = _requireStringValue(data.sql, 'sql');
-    final query = context.dbSessions.runQuery(
-      context.sessionId,
-      SessionId(value: data.sessionId),
-      sql,
-    );
-    return _queryJson(query);
-  }
-}
-
-class QueriesStatusTool extends AITool {
-  const QueriesStatusTool();
-
-  @override
-  String get name => 'queries_status';
-
-  @override
-  String get signature => 'queries_status(queryId)';
-
-  @override
-  String get description => 'Get the current state of a query.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
-  Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, QueriesStatusToolInputModel.fromJson);
-    return _queryJson(context.dbSessions.queryOf(context.sessionId, data.queryId));
-  }
-}
-
-class QueriesWaitTool extends AITool {
-  const QueriesWaitTool();
-
-  @override
-  String get name => 'queries_wait';
-
-  @override
-  String get signature => 'queries_wait(queryId, {timeoutMs?})';
-
-  @override
-  String get description => 'Wait until a query finishes or timeoutMs elapses; returns the query state.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
-  Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, QueriesWaitToolInputModel.fromJson);
-    return _queryJson(
-      await context.dbSessions.waitQuery(
+    final dbSessionId = _requireDbSessionId(context, data.sessionId);
+    final created = context.dbSessions.runQuery(context.sessionId, dbSessionId, sql);
+    final queryId = created.resultId.value;
+    var query = created;
+    while (!_isTerminalQueryState(query.state)) {
+      query = await context.dbSessions.waitQuery(
         context.sessionId,
-        data.queryId,
-        timeoutMs: data.timeoutMs ?? 30000,
-      ),
-    );
-  }
-}
-
-class QueriesCancelTool extends AITool {
-  const QueriesCancelTool();
-
-  @override
-  String get name => 'queries_cancel';
-
-  @override
-  String get signature => 'queries_cancel(queryId)';
-
-  @override
-  String get description => 'Cancel a queued or running query.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
-  Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, QueriesCancelToolInputModel.fromJson);
-    context.dbSessions.cancelQuery(context.sessionId, data.queryId);
-    return _queryJson(context.dbSessions.queryOf(context.sessionId, data.queryId));
+        queryId,
+        timeoutMs: 120000,
+      );
+      if (!_isTerminalQueryState(query.state)) {
+        // Throws query_not_found when the AI session/database state was disposed.
+        context.dbSessions.queryOf(context.sessionId, queryId);
+      }
+    }
+    if (query.state == SQLExecuteState.error) {
+      throw ScriptCallException(
+        query.errorCode ?? 'query_failed',
+        query.error ?? 'Query failed.',
+      );
+    }
+    if (query.state == SQLExecuteState.cancel) {
+      throw const ScriptCallException('query_cancelled', 'Query was cancelled.');
+    }
+    return {'queryId': context.dbSessions.publicQueryId(context.sessionId, queryId)};
   }
 }
 
@@ -1321,23 +1305,59 @@ class QueriesListTool extends AITool {
   String get name => 'queries_list';
 
   @override
-  String get signature => 'queries_list({sessionId?})';
+  String get signature => 'queries_list({sessionId?, state?, limit?})';
 
   @override
-  String get description => 'List queries, optionally filtered by database session.';
+  String get description =>
+      'List opaque query id strings in this AI session, newest first. Optional filters: sessionId (opaque database session id string), '
+      'state (init/executing/done/error/cancel) and limit (default 50, max 200). '
+      'Returns {queryIds: [string], total, truncated}; does not return rows, columns or SQL. '
+      'Use run_script with getQueryResult(queryId) to read a query result; pass query ids verbatim.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
 
   @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema({
+      'sessionId': _strProperty('Optional opaque database session id string filter from sessions_list.'),
+      'state': {
+        'type': 'string',
+        'enum': _queryStateNames,
+        'description': 'Optional query state filter.',
+      },
+      'limit': _intProperty(
+        'Maximum number of ids to return (default 50, max 200).',
+        minimum: 1,
+        maximum: 200,
+        defaultValue: 50,
+      ),
+    }),
+  );
+
+  @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
     final data = _decodeInput(input, QueriesListToolInputModel.fromJson);
-    final dbSessionId = data.sessionId == null ? null : SessionId(value: data.sessionId!);
-    final queries = [
-      for (final query in context.dbSessions.listQueries(context.sessionId, dbSessionId: dbSessionId))
-        _queryJson(query),
-    ];
-    return {'queries': queries};
+    final stateFilter = _queryStateFilter(data.state);
+    final limit = _listLimit(data.limit);
+    final publicSessionId = _optionalText(data.sessionId);
+    final dbSessionId = publicSessionId == null ? null : _requireDbSessionId(context, publicSessionId);
+    final queries =
+        context.dbSessions
+            .listQueries(context.sessionId, dbSessionId: dbSessionId)
+            .where((query) => stateFilter == null || query.state.name == stateFilter)
+            .toList()
+          ..sort((a, b) => b.resultId.value.compareTo(a.resultId.value));
+    return {
+      'queryIds': [
+        for (final query in queries.take(limit))
+          context.dbSessions.publicQueryId(context.sessionId, query.resultId.value),
+      ],
+      'total': queries.length,
+      'truncated': queries.length > limit,
+    };
   }
 }
 
@@ -1348,19 +1368,59 @@ class InstancesListTool extends AITool {
   String get name => 'instances_list';
 
   @override
-  String get signature => 'instances_list()';
+  String get signature => 'instances_list({query?, dbType?, limit?})';
 
   @override
-  String get description => 'List saved database instances (sensitive credentials are omitted).';
+  String get description =>
+      'List ids of saved database instances. Optional filters: query (case-insensitive match on name/desc/host/file), '
+      'dbType and limit (default 50, max 200). Returns {instanceIds, total, truncated}; call instances_get for details.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
 
   @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema({
+      'query': _strProperty('Optional case-insensitive text filter for name, desc, host or file.'),
+      'dbType': {
+        'type': 'string',
+        'enum': _databaseTypeNames,
+        'description': 'Optional database type filter.',
+      },
+      'limit': _intProperty(
+        'Maximum number of ids to return (default 50, max 200).',
+        minimum: 1,
+        maximum: 200,
+        defaultValue: 50,
+      ),
+    }),
+  );
+
+  @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final list = context.instances.instances('', pageNumber: 1, pageSize: 200).instances;
+    final data = _decodeInput(input, InstancesListToolInputModel.fromJson);
+    final query = _optionalText(data.query)?.toLowerCase();
+    final dbType = _dbTypeFilter(data.dbType);
+    final limit = _listLimit(data.limit);
+    final all = context.instances.instances('', pageNumber: 1, pageSize: 100000).instances;
+    final filtered = all.where((instance) {
+      if (dbType != null && instance.dbType.name != dbType) return false;
+      if (query != null) {
+        final targetText = instance.target.when(
+          network: (host, port) => '$host:$port',
+          dbFile: (file) => file,
+        );
+        final haystack = '${instance.name}\n${instance.desc}\n$targetText'.toLowerCase();
+        if (!haystack.contains(query)) return false;
+      }
+      return true;
+    }).toList()..sort((a, b) => a.id.value.compareTo(b.id.value));
     return {
-      'instances': [for (final instance in list) _sanitizedInstance(instance)],
+      'instanceIds': [for (final instance in filtered.take(limit)) instance.id.value],
+      'total': filtered.length,
+      'truncated': filtered.length > limit,
     };
   }
 }
@@ -1375,10 +1435,27 @@ class InstancesGetTool extends AITool {
   String get signature => 'instances_get(id)';
 
   @override
-  String get description => 'Get one saved database instance by id or name (sensitive credentials are omitted).';
+  String get description =>
+      'Get details of one saved database instance by id or name. '
+      'Sensitive credentials (password) and internal custom/initQueries fields are omitted.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.read;
+
+  @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'id': {
+          'type': ['integer', 'string'],
+          'description': 'Instance id (integer) or instance name (string).',
+        },
+      },
+      required: ['id'],
+    ),
+  );
 
   @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
@@ -1387,43 +1464,7 @@ class InstancesGetTool extends AITool {
     if (instance == null) {
       throw ScriptCallException('instance_not_found', 'Database instance not found: ${data.id}');
     }
-    return _sanitizedInstance(instance);
-  }
-}
-
-class InstancesRefreshMetadataTool extends AITool {
-  const InstancesRefreshMetadataTool();
-
-  @override
-  String get name => 'instances_refreshMetadata';
-
-  @override
-  String get signature => 'instances_refreshMetadata(id)';
-
-  @override
-  String get description => 'Refresh and return the metadata summary of a saved database instance.';
-
-  @override
-  AIPermissionAction get action => AIPermissionAction.read;
-
-  @override
-  Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
-    final data = _decodeInput(input, InstancesRefreshMetadataToolInputModel.fromJson);
-    final instance = _findInstance(context.instances, data.id);
-    if (instance == null) {
-      throw ScriptCallException('instance_not_found', 'Database instance not found: ${data.id}');
-    }
-    try {
-      await context.instances.refreshMetadata(instance.id);
-      final metadata = await context.instances.getMetadata(instance.id);
-      return {
-        'instance': _sanitizedInstance(instance),
-        'version': metadata.version,
-        'schemas': [for (final schema in metadata.schemas) schema.toString()],
-      };
-    } catch (error) {
-      throw ScriptCallException('metadata_failed', 'Failed to refresh metadata: $error');
-    }
+    return _instanceDetailJson(instance);
   }
 }
 
@@ -1439,10 +1480,50 @@ class InstancesCreateTool extends AITool {
 
   @override
   String get description =>
-      'Create a saved database instance. Use `file` for file-based databases or `host`/`port` for network databases.';
+      'Create a saved database instance and return {id}. Use `file` for file-based databases (sqlite/duckdb) '
+      'or `host`/`port` for network databases; SSH tunnels cannot be set up through this tool. '
+      'password is write-only and never returned by tools.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.write;
+
+  @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'name': _strProperty('Unique instance name.'),
+        'dbType': {
+          'type': 'string',
+          'enum': _databaseTypeNames,
+          'description': 'Database type.',
+        },
+        'host': _strProperty('Host name or IP for a network database.'),
+        'port': _intProperty('Port for a network database.', minimum: 1, maximum: 65535),
+        'file': _strProperty('Database file path for a file-based database.'),
+        'user': _strProperty('Database username.'),
+        'password': _strProperty('Database password (write-only; omitted from results).'),
+        'desc': _strProperty('Optional description.'),
+        'custom': {
+          'type': 'object',
+          'description': 'Optional driver-specific custom key/value settings.',
+          'additionalProperties': true,
+        },
+        'initQueries': {
+          'description': 'Optional initial SQL statements as a semicolon-separated string or an array of strings.',
+          'oneOf': [
+            {'type': 'string'},
+            {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
+          ],
+        },
+      },
+      required: ['name', 'dbType'],
+    ),
+  );
 
   @override
   Future<void> valid(AIToolContext context, Map<String, Object?> input) async {
@@ -1467,7 +1548,7 @@ class InstancesCreateTool extends AITool {
     if (dbType == null) {
       throw ScriptCallException(
         'invalid_arguments',
-        'Unknown dbType "$dbTypeText". Expected one of: ${DatabaseType.values.map((e) => e.name).join(', ')}',
+        'Unknown dbType "$dbTypeText". Expected one of: ${_databaseTypeNames.join(', ')}',
       );
     }
     if (context.instances.isInstanceExist(name)) {
@@ -1508,7 +1589,7 @@ class InstancesCreateTool extends AITool {
     if (created == null) {
       throw const ScriptCallException('internal_error', 'Failed to create database instance.');
     }
-    return _sanitizedInstance(created);
+    return {'id': created.id.value};
   }
 }
 
@@ -1523,10 +1604,56 @@ class InstancesUpdateTool extends AITool {
 
   @override
   String get description =>
-      'Update a saved database instance. Patch accepts name, host, port, file, user, password, desc, custom, initQueries.';
+      'Update a saved database instance and return {ok: true}. `id` accepts an instance id or name. '
+      'patch accepts name, host, port, file, user, password, desc, custom, initQueries; omitted fields stay unchanged. '
+      'password is write-only.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.update;
+
+  @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'id': {
+          'type': ['integer', 'string'],
+          'description': 'Instance id (integer) or instance name (string).',
+        },
+        'patch': {
+          'type': 'object',
+          'description': 'Fields to update; omitted fields stay unchanged.',
+          'additionalProperties': false,
+          'properties': {
+            'name': _strProperty('New instance name.'),
+            'host': _strProperty('Network host.'),
+            'port': _intProperty('Network port.', minimum: 1, maximum: 65535),
+            'file': _strProperty('Database file path.'),
+            'user': _strProperty('Database username.'),
+            'password': _strProperty('New password (write-only).'),
+            'desc': _strProperty('Description.'),
+            'custom': {
+              'type': 'object',
+              'description': 'Driver-specific custom key/value settings.',
+              'additionalProperties': true,
+            },
+            'initQueries': {
+              'description': 'Initial SQL statements as a semicolon-separated string or an array of strings.',
+              'oneOf': [
+                {'type': 'string'},
+                {
+                  'type': 'array',
+                  'items': {'type': 'string'},
+                },
+              ],
+            },
+          },
+        },
+      },
+      required: ['id', 'patch'],
+    ),
+  );
 
   @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
@@ -1576,7 +1703,7 @@ class InstancesUpdateTool extends AITool {
       initQuerys: initQueries,
     );
     context.instances.updateInstance(updated);
-    return _sanitizedInstance(updated);
+    return null;
   }
 }
 
@@ -1590,10 +1717,26 @@ class InstancesDeleteTool extends AITool {
   String get signature => 'instances_delete(id)';
 
   @override
-  String get description => 'Delete a saved database instance and its database sessions.';
+  String get description =>
+      'Delete a saved database instance and its database sessions. This is irreversible. Returns {ok: true}.';
 
   @override
   AIPermissionAction get action => AIPermissionAction.delete;
+
+  @override
+  LlmTool get definition => LlmTool(
+    name: name,
+    description: description,
+    parameters: _objectSchema(
+      {
+        'id': {
+          'type': ['integer', 'string'],
+          'description': 'Instance id (integer) or instance name (string).',
+        },
+      },
+      required: ['id'],
+    ),
+  );
 
   @override
   Future<Object?> execute(AIToolContext context, Map<String, Object?> input) async {
@@ -1603,7 +1746,7 @@ class InstancesDeleteTool extends AITool {
       throw ScriptCallException('instance_not_found', 'Database instance not found: ${data.id}');
     }
     await context.instances.deleteInstance(instance.id);
-    return {'id': instance.id.value, 'deleted': true};
+    return null;
   }
 }
 
@@ -1617,17 +1760,10 @@ const List<AITool> kAITools = [
   SessionsOpenTool(),
   SessionsCloseTool(),
   SessionsSetSchemaTool(),
-  SessionsListSchemasTool(),
-  SessionsListTablesTool(),
-  SessionsListColumnsTool(),
   QueriesRunTool(),
-  QueriesStatusTool(),
-  QueriesWaitTool(),
-  QueriesCancelTool(),
   QueriesListTool(),
   InstancesListTool(),
   InstancesGetTool(),
-  InstancesRefreshMetadataTool(),
   InstancesCreateTool(),
   InstancesUpdateTool(),
   InstancesDeleteTool(),

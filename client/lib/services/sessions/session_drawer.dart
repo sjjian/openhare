@@ -11,10 +11,9 @@ class SessionDrawerServices extends _$SessionDrawerServices {
   SessionDrawerModel build(SessionId sessionId) {
     return SessionDrawerModel(
       sessionId: sessionId,
-      drawerPage: DrawerPage.metadataTree,
+      detailMode: DrawerDetailMode.metadata,
       sqlResult: null,
       sqlColumn: null,
-      showRecord: false,
       isRightPageOpen: true,
     );
   }
@@ -27,16 +26,28 @@ class SessionDrawerServices extends _$SessionDrawerServices {
     state = state.copyWith(isRightPageOpen: false);
   }
 
-  void goToTree() {
-    state = state.copyWith(drawerPage: DrawerPage.metadataTree, isRightPageOpen: true);
+  void showMetadataDetail() {
+    state = state.copyWith(
+      detailMode: DrawerDetailMode.metadata,
+      sqlColumn: null,
+      sqlResult: null,
+    );
   }
 
   void showSQLResult({BaseQueryValue? result, BaseQueryColumn? column}) {
     state = state.copyWith(
-      drawerPage: DrawerPage.sqlResult,
+      detailMode: DrawerDetailMode.sqlResult,
       isRightPageOpen: true,
       sqlColumn: column ?? state.sqlColumn,
       sqlResult: result ?? state.sqlResult,
+    );
+  }
+
+  void clearSqlResult() {
+    state = state.copyWith(
+      detailMode: DrawerDetailMode.metadata,
+      sqlColumn: null,
+      sqlResult: null,
     );
   }
 }

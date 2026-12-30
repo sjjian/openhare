@@ -81,8 +81,26 @@ ShowWidgetToolInputModel parseAndNormalizeWidgetInput(Map<String, Object?> args)
   return ShowWidgetToolInputModel(widgetId: widgetId, title: title, root: root);
 }
 
+Map<String, Object?>? _decodeWidgetArgs(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map) {
+      return {for (final entry in decoded.entries) '${entry.key}': entry.value};
+    }
+  } catch (_) {}
+  return null;
+}
+
 /// Replays show_widget meta JSON documents in visible message order.
 AIWidgetDisplay resolveWidgetDisplay(List<AgentMessage> messages) {
+  final callById = <String, LlmToolCall>{};
+  for (final message in messages) {
+    if (message is AgentAssistantMessage) {
+      for (final call in message.toolCalls) {
+        if (call.id.isNotEmpty) callById[call.id] = call;
+      }
+    }
+  }
   final owners = <String, int>{};
   final latest = <String, Map<String, Object?>>{};
   final hiddenUpdates = <int>{};
@@ -92,15 +110,37 @@ AIWidgetDisplay resolveWidgetDisplay(List<AgentMessage> messages) {
     final result = message.toolResult;
     if (result == null || result.kind != showWidgetToolName) continue;
     final ShowWidgetToolOutputModel output;
+    Map<String, Object?>? widget;
     try {
       final decoded = jsonDecode(result.data);
       if (decoded is! Map) continue;
-      output = ShowWidgetToolOutputModel.fromJson(Map<String, dynamic>.from(decoded));
+      final decodedMap = Map<String, Object?>.from(decoded);
+      output = ShowWidgetToolOutputModel.fromJson(decodedMap);
+      final legacyWidget = decodedMap['widget'];
+      if (legacyWidget is Map) {
+        widget = {for (final entry in legacyWidget.entries) '${entry.key}': entry.value};
+      }
     } catch (_) {
       continue;
     }
-    final widget = output.widget;
-    if (widget == null) continue;
+    if (widget == null) {
+      final call = message.toolCallId == null ? null : callById[message.toolCallId];
+      final args = call == null ? null : _decodeWidgetArgs(call.arguments);
+      if (args == null) continue;
+      try {
+        final normalized = parseAndNormalizeWidgetInput({
+          ...args,
+          if (output.widgetId != null && output.widgetId!.trim().isNotEmpty) 'widgetId': output.widgetId,
+        });
+        widget = {
+          'widgetId': normalized.widgetId,
+          if (normalized.title != null && normalized.title!.isNotEmpty) 'title': normalized.title,
+          'root': normalized.root,
+        };
+      } catch (_) {
+        continue;
+      }
+    }
     final id = widgetIdOfMeta(widget);
     if (id.isEmpty) continue;
     if (!owners.containsKey(id)) {

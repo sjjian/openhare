@@ -29,8 +29,13 @@ TextStyle? getStyle(TokenType type) {
   return sqlLightTheme[type];
 }
 
-TextSpan getSQLHighlightTextSpan(DialectType dialectType, String text, {TextStyle? defalutStyle}) {
+TextSpan getSQLHighlightTextSpan(
+  DialectType dialectType,
+  String text, {
+  TextStyle? defalutStyle,
+}) {
   return TextSpan(
+    style: defalutStyle,
     children: createLexer(dialectType, text)
         .tokens()
         .map<TextSpan>(
@@ -83,10 +88,7 @@ TextSpan _buildComposingSpan({
 }
 
 class SqlHighlightTextEditingController extends TextEditingController {
-  SqlHighlightTextEditingController({
-    super.text,
-    required this.dialectType,
-  });
+  SqlHighlightTextEditingController({super.text, required this.dialectType});
 
   final DialectType dialectType;
 
@@ -96,7 +98,9 @@ class SqlHighlightTextEditingController extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
-    if (withComposing && value.composing.isValid && !value.composing.isCollapsed) {
+    if (withComposing &&
+        value.composing.isValid &&
+        !value.composing.isCollapsed) {
       return _buildComposingSpan(
         dialectType: dialectType,
         text: text,

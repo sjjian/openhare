@@ -69,6 +69,7 @@ class MoveWindows extends StatelessWidget {
 
 class PageSkeleton extends StatelessWidget {
   final Widget? topBar;
+  final Widget? topBarTrailing;
   final Widget? bottomBar;
   final Widget child;
   final Widget? drawer;
@@ -76,6 +77,7 @@ class PageSkeleton extends StatelessWidget {
   const PageSkeleton({
     super.key,
     this.topBar,
+    this.topBarTrailing,
     this.bottomBar,
     this.drawer,
     required this.child,
@@ -102,6 +104,7 @@ class PageSkeleton extends StatelessWidget {
                             child: topBar ?? const SizedBox.expand(),
                           ),
                           const SizedBox(width: kSpacingLarge), // 顶部 tab 空部分空间, 防止无法拖动窗口.
+                          if (topBarTrailing != null) topBarTrailing!,
                           if (defaultTargetPlatform != TargetPlatform.macOS) const WindowButtons(),
                         ],
                       ),

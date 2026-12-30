@@ -131,8 +131,8 @@ abstract class SessionOpBarModel with _$SessionOpBarModel {
   }) = _SessionOpBarModel;
 }
 
-enum DrawerPage {
-  metadataTree,
+enum DrawerDetailMode {
+  metadata,
   sqlResult,
 }
 
@@ -140,10 +140,9 @@ enum DrawerPage {
 abstract class SessionDrawerModel with _$SessionDrawerModel {
   const factory SessionDrawerModel({
     required SessionId sessionId,
-    required DrawerPage drawerPage,
+    required DrawerDetailMode detailMode,
     required BaseQueryValue? sqlResult,
     required BaseQueryColumn? sqlColumn,
-    required bool showRecord,
     required bool isRightPageOpen,
   }) = _SessionDrawerModel;
 }

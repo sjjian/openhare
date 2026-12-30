@@ -766,6 +766,43 @@
   "@metadata_scope_empty": {
     "description": "Empty metadata list for current schema"
   },
+  "session_drawer_collapse": "Collapse right panel",
+  "@session_drawer_collapse": {
+    "description": "Tooltip for collapsing the right session panel"
+  },
+  "session_drawer_expand": "Expand right panel",
+  "@session_drawer_expand": {
+    "description": "Tooltip for expanding the right session panel"
+  },
+  "sql_result_detail_title": "SQL result",
+  "@sql_result_detail_title": {
+    "description": "Title of the SQL result detail panel"
+  },
+  "sql_result_detail_copy_value": "Copy value",
+  "@sql_result_detail_copy_value": {
+    "description": "Tooltip for copying the selected result value"
+  },
+  "sql_result_detail_close": "Close result details",
+  "@sql_result_detail_close": {
+    "description": "Tooltip for closing the SQL result detail panel"
+  },
+  "sql_result_detail_null": "NULL",
+  "@sql_result_detail_null": {
+    "description": "Placeholder for a SQL NULL value"
+  },
+  "sql_result_detail_empty": "Empty string",
+  "@sql_result_detail_empty": {
+    "description": "Placeholder for an empty string value"
+  },
+  "sql_result_detail_binary": "Binary data ({size} bytes)",
+  "@sql_result_detail_binary": {
+    "description": "Placeholder for a binary value with byte length",
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
   "display_msg_no_result": "No SQL result selected",
   "@display_msg_no_result": {
     "description": "No SQL result selected"
@@ -1223,8 +1260,9 @@
   "ai_permission_ask": "Ask",
   "ai_permission_deny": "Deny",
   "ai_sql_result": "SQL result",
+  "ai_sql_view_sql": "SQL",
+  "ai_sql_view_result": "Result",
   "ai_query_empty": "No queries in this database session yet.",
-  "ai_expand_result": "Expand result",
   "ai_latest_query": "Latest",
   "mcp_capabilities": "Allowed capabilities",
   "ai_approval_run_sql": "Run SQL statement",

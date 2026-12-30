@@ -2,6 +2,7 @@ import 'package:client/models/sessions.dart';
 import 'package:client/screens/page_skeleton.dart';
 import 'package:client/screens/sessions/session_add.dart';
 import 'package:client/screens/sessions/session_body.dart';
+import 'package:client/screens/sessions/session_operation_bar.dart';
 import 'package:client/screens/sessions/session_status.dart';
 import 'package:client/screens/sessions/session_tabs.dart';
 import 'package:client/services/sessions/sessions.dart';
@@ -25,6 +26,7 @@ class SessionsPage extends ConsumerWidget {
       return PageSkeleton(
         key: const Key("sessions"),
         topBar: const SessionTabs(),
+        topBarTrailing: const SessionDrawerBar(),
         bottomBar: const SessionStatusTab(),
         child: const SessionBodyPage(),
       );

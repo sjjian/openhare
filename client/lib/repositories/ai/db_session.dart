@@ -7,6 +7,7 @@ import 'package:client/models/sql_result_detail.dart';
 import 'package:client/repositories/instances/session_conn.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:uuid/uuid.dart';
 
 part 'db_session.g.dart';
 
@@ -87,15 +88,31 @@ class _QueryJob {
 }
 
 class _SessionDbState {
-  _SessionDbState(this.sessionId, this.onChanged);
+  _SessionDbState(this.sessionId, this.onChanged)
+    : publicToken = const Uuid().v4().replaceAll('-', '').substring(0, 12) {
+    // Internal ids only live for this process and are used by the UI models.
+    // Seed them from the current time to avoid stale UI bundle keys, while the
+    // AI-facing ids use the per-state public token below and never depend on
+    // the clock for uniqueness across app restarts.
+    final seed = DateTime.now().microsecondsSinceEpoch;
+    nextSessionId = seed;
+    nextQueryId = seed;
+  }
 
   final AISessionId sessionId;
   void Function()? onChanged;
+  final String publicToken;
   final Map<SessionId, AIDBSession> sessions = {};
   final Map<int, SQLResultDetailModel> queries = {};
   final Map<int, _QueryJob> jobs = {};
-  int nextSessionId = 1;
-  int nextQueryId = 1;
+  final Map<SessionId, String> sessionPublicIds = {};
+  final Map<String, SessionId> publicSessionIds = {};
+  final Map<int, String> queryPublicIds = {};
+  final Map<String, int> publicQueryIds = {};
+  int nextPublicSessionSeq = 1;
+  int nextPublicQuerySeq = 1;
+  late int nextSessionId;
+  late int nextQueryId;
   bool disposed = false;
 
   void notify() => onChanged?.call();
@@ -160,7 +177,10 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
       instance: instance,
       schema: schema,
     );
+    final publicId = 's_${state.publicToken}_${state.nextPublicSessionSeq++}';
     state.sessions[session.id] = session;
+    state.sessionPublicIds[session.id] = publicId;
+    state.publicSessionIds[publicId] = session.id;
     state.notify();
     try {
       await session.connect(onChanged: () => _onSessionChanged(sessionId, session.id));
@@ -202,6 +222,8 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
     }
     await session.close();
     state.sessions.remove(dbSessionId);
+    // Keep the public id mapping so historical query results still report
+    // their original DB session id and closed ids are never reused.
     state.notify();
   }
 
@@ -221,6 +243,34 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
   }
 
   @override
+  String publicSessionId(AISessionId sessionId, SessionId dbSessionId) {
+    final publicId = _states[sessionId]?.sessionPublicIds[dbSessionId];
+    if (publicId == null) {
+      throw AIDBException('session_not_found', 'Unknown database session.');
+    }
+    return publicId;
+  }
+
+  @override
+  SessionId? resolvePublicSessionId(AISessionId sessionId, String publicSessionId) {
+    return _states[sessionId]?.publicSessionIds[publicSessionId];
+  }
+
+  @override
+  String publicQueryId(AISessionId sessionId, int queryId) {
+    final publicId = _states[sessionId]?.queryPublicIds[queryId];
+    if (publicId == null) {
+      throw AIDBException('query_not_found', 'Unknown query.');
+    }
+    return publicId;
+  }
+
+  @override
+  int? resolvePublicQueryId(AISessionId sessionId, String publicQueryId) {
+    return _states[sessionId]?.publicQueryIds[publicQueryId];
+  }
+
+  @override
   SQLResultDetailModel runQuery(AISessionId sessionId, SessionId dbSessionId, String sql) {
     final state = _stateFor(sessionId);
     final session = _requireSession(state, dbSessionId);
@@ -234,7 +284,10 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
       state: SQLExecuteState.init,
       query: trimmed,
     );
+    final publicId = 'q_${state.publicToken}_${state.nextPublicQuerySeq++}';
     state.queries[queryValue] = model;
+    state.queryPublicIds[queryValue] = publicId;
+    state.publicQueryIds[publicId] = queryValue;
     final job = _QueryJob(queryValue, session.id);
     state.jobs[queryValue] = job;
     state.notify();
@@ -403,6 +456,15 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
     if (job != null) _cancelRecord(state, job);
   }
 
+  @override
+  void cancelQueries(AISessionId sessionId) {
+    final state = _states[sessionId];
+    if (state == null) return;
+    for (final job in state.jobs.values.toList()) {
+      _cancelRecord(state, job);
+    }
+  }
+
   void _cancelRecord(_SessionDbState state, _QueryJob job) {
     final model = state.queries[job.queryId];
     if (model == null ||
@@ -434,6 +496,10 @@ class AIDBSessionsRepoImpl implements AIDBSessionsRepo {
     state.sessions.clear();
     state.queries.clear();
     state.jobs.clear();
+    state.sessionPublicIds.clear();
+    state.publicSessionIds.clear();
+    state.queryPublicIds.clear();
+    state.publicQueryIds.clear();
     state.notify();
   }
 

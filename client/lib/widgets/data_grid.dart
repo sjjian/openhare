@@ -29,6 +29,12 @@ class DataGridController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearSelectedCell() {
+    if (selectedCellPosition == null) return;
+    selectedCellPosition = null;
+    notifyListeners();
+  }
+
   // 仅通知列宽变化
   void updateColumnWidth(int index, double width) {
     notifyListeners();

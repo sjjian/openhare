@@ -53,6 +53,7 @@ class SqlEditor extends StatefulWidget {
     this.showLineNumbers = true,
     this.autofocus = true,
     this.autocompleteSymbols = true,
+    this.readOnly = false,
   });
 
   final SqlEditorController controller;
@@ -69,6 +70,7 @@ class SqlEditor extends StatefulWidget {
   final bool showLineNumbers;
   final bool autofocus;
   final bool autocompleteSymbols;
+  final bool readOnly;
 
   @override
   State<SqlEditor> createState() => _SqlEditorState();
@@ -108,7 +110,8 @@ class _SqlEditorState extends State<SqlEditor> {
     _ownsScrollController = widget.scrollController == null;
     _scrollController = widget.scrollController ?? ScrollController();
     _ownsHorizontalScrollController = widget.horizontalScrollController == null;
-    _horizontalScrollController = widget.horizontalScrollController ?? ScrollController();
+    _horizontalScrollController =
+        widget.horizontalScrollController ?? ScrollController();
     widget.controller.addListener(_onControllerChanged);
     _scrollController.addListener(_onScrollChanged);
     _horizontalScrollController.addListener(_onHorizontalScrollChanged);
@@ -134,13 +137,16 @@ class _SqlEditorState extends State<SqlEditor> {
       _scrollController = widget.scrollController ?? ScrollController();
       _scrollController.addListener(_onScrollChanged);
     }
-    if (oldWidget.horizontalScrollController != widget.horizontalScrollController) {
+    if (oldWidget.horizontalScrollController !=
+        widget.horizontalScrollController) {
       _horizontalScrollController.removeListener(_onHorizontalScrollChanged);
       if (_ownsHorizontalScrollController) {
         _horizontalScrollController.dispose();
       }
-      _ownsHorizontalScrollController = widget.horizontalScrollController == null;
-      _horizontalScrollController = widget.horizontalScrollController ?? ScrollController();
+      _ownsHorizontalScrollController =
+          widget.horizontalScrollController == null;
+      _horizontalScrollController =
+          widget.horizontalScrollController ?? ScrollController();
       _horizontalScrollController.addListener(_onHorizontalScrollChanged);
     }
     if (oldWidget.controller != widget.controller) {
@@ -195,7 +201,9 @@ class _SqlEditorState extends State<SqlEditor> {
     if (!mounted) {
       return;
     }
-    _lastScrollOffset = _scrollController.hasClients ? _scrollController.offset : 0;
+    _lastScrollOffset = _scrollController.hasClients
+        ? _scrollController.offset
+        : 0;
     _overlayEntry?.markNeedsBuild();
   }
 
@@ -203,7 +211,9 @@ class _SqlEditorState extends State<SqlEditor> {
     if (!mounted) {
       return;
     }
-    _lastHorizontalOffset = _horizontalScrollController.hasClients ? _horizontalScrollController.offset : 0;
+    _lastHorizontalOffset = _horizontalScrollController.hasClients
+        ? _horizontalScrollController.offset
+        : 0;
     _overlayEntry?.markNeedsBuild();
   }
 
@@ -216,7 +226,10 @@ class _SqlEditorState extends State<SqlEditor> {
       return;
     }
     final String text = layout.text;
-    final int cursor = widget.controller.selection.extentOffset.clamp(0, text.length);
+    final int cursor = widget.controller.selection.extentOffset.clamp(
+      0,
+      text.length,
+    );
     final Rect caretRect = layout.caretRect(text, cursor);
     const double margin = 24;
     const double caretWidth = 2;
@@ -224,7 +237,8 @@ class _SqlEditorState extends State<SqlEditor> {
       final double contentX = _lastPadding.left + caretRect.left;
       final double current = _horizontalScrollController.offset;
       final double viewportWidth = _lastViewportWidth;
-      final double maxScroll = _horizontalScrollController.position.maxScrollExtent;
+      final double maxScroll =
+          _horizontalScrollController.position.maxScrollExtent;
       double target = current;
       if (contentX - margin < current) {
         target = max(0, contentX - margin);
@@ -310,23 +324,38 @@ class _SqlEditorState extends State<SqlEditor> {
       return const SizedBox.shrink();
     }
     final SqlEditorTheme theme = _resolveTheme(Theme.of(context));
-    final Size popupSize = SqlEditorCompletionView.computePreferredSize(state, theme.textStyle);
+    final Size popupSize = SqlEditorCompletionView.computePreferredSize(
+      state,
+      theme.textStyle,
+    );
     final SqlEditorTextLayout? layout = _lastLayout;
     Rect caretRect = Rect.zero;
     if (layout != null) {
       final String layoutText = layout.text;
-      final int cursor = widget.controller.selection.extentOffset.clamp(0, layoutText.length);
+      final int cursor = widget.controller.selection.extentOffset.clamp(
+        0,
+        layoutText.length,
+      );
       caretRect = layout.caretRect(layoutText, cursor);
     }
-    double offsetX = _lastGutterWidth + _lastPadding.left + caretRect.left - _lastHorizontalOffset;
-    final double anchorTop = _lastPadding.top + caretRect.top - _lastScrollOffset;
-    double offsetY = _lastPadding.top + caretRect.bottom - _lastScrollOffset + 2;
-    final RenderBox? editorBox = _editorAreaKey.currentContext?.findRenderObject() as RenderBox?;
+    double offsetX =
+        _lastGutterWidth +
+        _lastPadding.left +
+        caretRect.left -
+        _lastHorizontalOffset;
+    final double anchorTop =
+        _lastPadding.top + caretRect.top - _lastScrollOffset;
+    double offsetY =
+        _lastPadding.top + caretRect.bottom - _lastScrollOffset + 2;
+    final RenderBox? editorBox =
+        _editorAreaKey.currentContext?.findRenderObject() as RenderBox?;
     if (editorBox != null) {
       final Offset globalOrigin = editorBox.localToGlobal(Offset.zero);
       final Size screenSize = MediaQuery.sizeOf(overlayContext);
       if (globalOrigin.dx + offsetX + popupSize.width > screenSize.width) {
-        offsetX = offsetX - (globalOrigin.dx + offsetX + popupSize.width - screenSize.width);
+        offsetX =
+            offsetX -
+            (globalOrigin.dx + offsetX + popupSize.width - screenSize.width);
       }
       if (globalOrigin.dy + offsetY + popupSize.height > screenSize.height) {
         offsetY = anchorTop - popupSize.height;
@@ -362,10 +391,15 @@ class _SqlEditorState extends State<SqlEditor> {
   SqlEditorTheme _resolveTheme(ThemeData theme) {
     final SqlEditorTheme? provided = widget.theme;
     return SqlEditorTheme(
-      textStyle: provided?.textStyle ?? theme.textTheme.bodyMedium ?? const TextStyle(),
-      contentPadding: provided?.contentPadding ?? const EdgeInsets.symmetric(horizontal: 4),
+      textStyle:
+          provided?.textStyle ??
+          theme.textTheme.bodyMedium ??
+          const TextStyle(),
+      contentPadding:
+          provided?.contentPadding ?? const EdgeInsets.symmetric(horizontal: 4),
       gutterSpacing: provided?.gutterSpacing ?? 4,
-      gutterTextColor: provided?.gutterTextColor ?? theme.colorScheme.onSurfaceVariant,
+      gutterTextColor:
+          provided?.gutterTextColor ?? theme.colorScheme.onSurfaceVariant,
       gutterHighlightColor: provided?.gutterHighlightColor ?? Colors.green,
       cursorColor: provided?.cursorColor ?? theme.colorScheme.primary,
       selectionColor: provided?.selectionColor,
@@ -391,6 +425,19 @@ class _SqlEditorState extends State<SqlEditor> {
   void _handleAction(SqlEditorActionIntent intent) {
     final SqlEditorAction action = intent.action;
     final SqlEditorController controller = widget.controller;
+    if (widget.readOnly) {
+      switch (action) {
+        case SqlEditorAction.selectAll:
+          controller.selectAllText();
+        case SqlEditorAction.copy:
+          controller.copySelectionOrLine();
+        case SqlEditorAction.cancelSelection:
+          controller.cancelSelection();
+        default:
+          break;
+      }
+      return;
+    }
     if (_completionController?.isActive == true) {
       if (action == SqlEditorAction.cursorMoveUp) {
         _completionController!.moveSelection(-1);
@@ -400,7 +447,8 @@ class _SqlEditorState extends State<SqlEditor> {
         _completionController!.moveSelection(1);
         return;
       }
-      if (action == SqlEditorAction.newLine || action == SqlEditorAction.indent) {
+      if (action == SqlEditorAction.newLine ||
+          action == SqlEditorAction.indent) {
         _completionController!.accept();
         return;
       } else if (action == SqlEditorAction.cancelSelection) {
@@ -408,7 +456,9 @@ class _SqlEditorState extends State<SqlEditor> {
         return;
       }
     }
-    if ((controller.value.composing.isValid && !controller.value.composing.isCollapsed) && _isEditableAction(action)) {
+    if ((controller.value.composing.isValid &&
+            !controller.value.composing.isCollapsed) &&
+        _isEditableAction(action)) {
       return;
     }
     switch (action) {
@@ -501,7 +551,10 @@ class _SqlEditorState extends State<SqlEditor> {
     }
   }
 
-  Widget _buildContextMenu(BuildContext context, EditableTextState editableTextState) {
+  Widget _buildContextMenu(
+    BuildContext context,
+    EditableTextState editableTextState,
+  ) {
     final SqlEditorController controller = widget.controller;
     final SqlEditorContextMenuContext menuContext = SqlEditorContextMenuContext(
       controller: controller,
@@ -513,16 +566,19 @@ class _SqlEditorState extends State<SqlEditor> {
       undo: controller.undo,
       redo: controller.redo,
     );
-    final Widget menu = (widget.contextMenuBuilder ?? defaultSqlEditorContextMenuBuilder)(context, menuContext);
+    final Widget menu =
+        (widget.contextMenuBuilder ?? defaultSqlEditorContextMenuBuilder)(
+          context,
+          menuContext,
+        );
     return CustomSingleChildLayout(
       delegate: TextSelectionToolbarLayoutDelegate(
         anchorAbove: editableTextState.contextMenuAnchors.primaryAnchor,
-        anchorBelow: editableTextState.contextMenuAnchors.secondaryAnchor ??
+        anchorBelow:
+            editableTextState.contextMenuAnchors.secondaryAnchor ??
             editableTextState.contextMenuAnchors.primaryAnchor,
       ),
-      child: TextFieldTapRegion(
-        child: menu,
-      ),
+      child: TextFieldTapRegion(child: menu),
     );
   }
 
@@ -549,8 +605,13 @@ class _SqlEditorState extends State<SqlEditor> {
   Widget build(BuildContext context) {
     final ThemeData materialTheme = Theme.of(context);
     final SqlEditorTheme theme = _resolveTheme(materialTheme);
-    final TextStyle textStyle = theme.textStyle;
-    final StrutStyle strutStyle = StrutStyle.fromTextStyle(textStyle, forceStrutHeight: true);
+    final TextStyle textStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(theme.textStyle);
+    final StrutStyle strutStyle = StrutStyle.fromTextStyle(
+      textStyle,
+      forceStrutHeight: true,
+    );
     final TextDirection textDirection = Directionality.of(context);
     final TextScaler textScaler = MediaQuery.textScalerOf(context);
     final Locale? locale = Localizations.maybeLocaleOf(context);
@@ -563,7 +624,9 @@ class _SqlEditorState extends State<SqlEditor> {
       selection: widget.controller.selection,
       dialect: widget.dialect,
     );
-    final Map<ShortcutActivator, Intent> shortcuts = (widget.controller.value.composing.isValid && !widget.controller.value.composing.isCollapsed)
+    final Map<ShortcutActivator, Intent> shortcuts =
+        (widget.controller.value.composing.isValid &&
+            !widget.controller.value.composing.isCollapsed)
         ? const <ShortcutActivator, Intent>{}
         : buildSqlEditorShortcuts(
             platform: defaultTargetPlatform,
@@ -576,7 +639,8 @@ class _SqlEditorState extends State<SqlEditor> {
           1,
           constraints.maxWidth - gutterWidth - (widget.showLineNumbers ? 1 : 0),
         );
-        final bool canReuseLayout = _cachedLayout != null &&
+        final bool canReuseLayout =
+            _cachedLayout != null &&
             _cachedText == text &&
             _cachedStyle == textStyle &&
             _cachedStrutStyle == strutStyle &&
@@ -611,12 +675,19 @@ class _SqlEditorState extends State<SqlEditor> {
           layout.maxLineWidth + theme.contentPadding.horizontal + caretSlack,
         );
         final double viewportHeight = constraints.maxHeight;
-        final double lastLineHeight = layout.lines.isEmpty ? layout.baseLineHeight : layout.lines.last.height;
-        final double maxVerticalExtent = max(0.0, layout.totalHeight - lastLineHeight);
+        final double lastLineHeight = layout.lines.isEmpty
+            ? layout.baseLineHeight
+            : layout.lines.last.height;
+        final double maxVerticalExtent = max(
+          0.0,
+          layout.totalHeight - lastLineHeight,
+        );
         final double contentHeight = max(
           viewportHeight,
           max(
-            theme.contentPadding.top + layout.totalHeight + theme.contentPadding.bottom,
+            theme.contentPadding.top +
+                layout.totalHeight +
+                theme.contentPadding.bottom,
             viewportHeight + maxVerticalExtent,
           ),
         );
@@ -625,8 +696,12 @@ class _SqlEditorState extends State<SqlEditor> {
         _lastPadding = theme.contentPadding;
         _lastViewportWidth = viewportWidth;
         _lastViewportHeight = viewportHeight;
-        _lastScrollOffset = _scrollController.hasClients ? _scrollController.offset : 0;
-        _lastHorizontalOffset = _horizontalScrollController.hasClients ? _horizontalScrollController.offset : 0;
+        _lastScrollOffset = _scrollController.hasClients
+            ? _scrollController.offset
+            : 0;
+        _lastHorizontalOffset = _horizontalScrollController.hasClients
+            ? _horizontalScrollController.offset
+            : 0;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) {
             return;
@@ -651,16 +726,22 @@ class _SqlEditorState extends State<SqlEditor> {
           textDirection: textDirection,
           cursorColor: theme.cursorColor,
           decoration: const InputDecoration.collapsed(hintText: null),
-          inputFormatters: widget.autocompleteSymbols ? const [SqlEditorInputFormatter()] : const [],
+          inputFormatters: widget.autocompleteSymbols
+              ? const [SqlEditorInputFormatter()]
+              : const [],
           contextMenuBuilder: _buildContextMenu,
           scrollPadding: theme.scrollPadding,
           autocorrect: false,
           enableSuggestions: false,
           autofocus: widget.autofocus,
+          readOnly: widget.readOnly,
+          showCursor: !widget.readOnly,
         );
         if (theme.selectionColor != null) {
           editorField = TextSelectionTheme(
-            data: TextSelectionTheme.of(context).copyWith(selectionColor: theme.selectionColor),
+            data: TextSelectionTheme.of(
+              context,
+            ).copyWith(selectionColor: theme.selectionColor),
             child: editorField,
           );
         }
@@ -680,10 +761,7 @@ class _SqlEditorState extends State<SqlEditor> {
                 highlightEndLine: queryRange?.endLine,
                 highlightColor: theme.gutterHighlightColor,
               ),
-              Container(
-                width: 1,
-                color: materialTheme.dividerColor,
-              ),
+              Container(width: 1, color: materialTheme.dividerColor),
             ],
             Expanded(
               child: Scrollbar(
@@ -713,8 +791,17 @@ class _SqlEditorState extends State<SqlEditor> {
                             Positioned(
                               left: theme.contentPadding.left,
                               top: theme.contentPadding.top,
-                              width: max(1, contentWidth - theme.contentPadding.horizontal),
-                              height: max(1, layout.totalHeight),
+                              width: max(
+                                1,
+                                contentWidth - theme.contentPadding.horizontal,
+                              ),
+                              height: max(
+                                1,
+                                widget.readOnly
+                                    ? contentHeight -
+                                          theme.contentPadding.vertical
+                                    : layout.totalHeight,
+                              ),
                               child: editorField,
                             ),
                           ],

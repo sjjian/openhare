@@ -4,7 +4,9 @@ import 'package:client/screens/ai_sessions/side_panel.dart';
 import 'package:client/screens/ai_sessions/session_view.dart';
 import 'package:client/screens/page_skeleton.dart';
 import 'package:client/screens/ai_agent/ai_guide.dart';
+import 'package:client/services/ai/session_drawer.dart';
 import 'package:client/services/ai/sessions.dart';
+import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/dialog.dart';
 import 'package:client/widgets/split_view.dart';
@@ -12,15 +14,43 @@ import 'package:client/widgets/tab_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AISessionsPage extends StatelessWidget {
+class AISessionsPage extends ConsumerWidget {
   const AISessionsPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const PageSkeleton(
-      key: Key('ai_sessions'),
-      topBar: AISessionsTabs(),
-      child: AISessionsBody(),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(aISessionDetailProvider);
+    final showDrawer = detail != null && detail.llmAgents.agents.isNotEmpty;
+    return PageSkeleton(
+      key: const Key('ai_sessions'),
+      topBar: const AISessionsTabs(),
+      topBarTrailing: showDrawer ? const AISessionDrawerBar() : null,
+      child: const AISessionsBody(),
+    );
+  }
+}
+
+class AISessionDrawerBar extends ConsumerWidget {
+  const AISessionDrawerBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final model = ref.watch(aISessionDrawerProvider);
+    final services = ref.read(aISessionDrawerServicesProvider(model.sessionId).notifier);
+    final l10n = AppLocalizations.of(context)!;
+    if (model.isRightPageOpen) {
+      return RectangleIconButton.medium(
+        tooltip: l10n.session_drawer_collapse,
+        icon: Icons.menu,
+        iconColor: Theme.of(context).colorScheme.onSurface,
+        onPressed: () => services.hideRightPage(),
+      );
+    }
+    return RectangleIconButton.medium(
+      tooltip: l10n.session_drawer_expand,
+      icon: Icons.menu_open,
+      iconColor: Theme.of(context).colorScheme.onSurface,
+      onPressed: () => services.showRightPage(),
     );
   }
 }
@@ -180,8 +210,10 @@ class _AISessionsBodyState extends ConsumerState<AISessionsBody> {
     if (detail.llmAgents.agents.isEmpty) {
       return const AIAgentGuide();
     }
+    final drawer = ref.watch(aISessionDrawerProvider);
     return SplitView(
       controller: _sidebarSplitViewController,
+      showSecond: drawer.isRightPageOpen,
       first: AISessionView(
         key: ValueKey(detail.session.id.value),
         detail: detail,

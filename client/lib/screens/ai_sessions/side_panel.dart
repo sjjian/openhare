@@ -3,14 +3,12 @@ import 'package:client/models/ai_session.dart';
 import 'package:client/models/instances.dart';
 import 'package:client/models/sessions.dart';
 import 'package:client/models/sql_result_detail.dart';
-import 'package:client/screens/ai_agent/block_sql.dart';
 import 'package:client/services/ai/db_session.dart';
 import 'package:client/services/instances/instances.dart';
 import 'package:client/utils/time_format.dart';
 import 'package:client/widgets/button.dart';
 import 'package:client/widgets/const.dart';
 import 'package:client/widgets/data_grid.dart';
-import 'package:client/widgets/dialog.dart';
 import 'package:client/widgets/divider.dart';
 import 'package:client/widgets/scroll.dart';
 import 'package:client/widgets/sql_result_view.dart';
@@ -18,6 +16,8 @@ import 'package:client/widgets/tooltip.dart';
 import 'package:db_driver/db_driver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:sql_editor/sql_editor.dart';
 
 class _ResultGridBundle {
   _ResultGridBundle({
@@ -48,6 +48,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
   SessionId? _selectedDbSessionId;
   final Map<int, int> _selectedQueryByDbSession = {};
   final Map<int, _ResultGridBundle> _gridBundles = {};
+  bool _showSqlCode = false;
 
   AISessionModel get session => widget.detail.session;
 
@@ -79,6 +80,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     _selectedDbSessionId = null;
     _selectedQueryByDbSession.clear();
     _disposeGridBundles();
+    _showSqlCode = false;
   }
 
   void _pruneGridBundles(AISessionDetailModel detail) {
@@ -124,18 +126,6 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     }
   }
 
-  String _stateLabel(BuildContext context, SQLConnectState state) {
-    final l10n = AppLocalizations.of(context)!;
-    return switch (state) {
-      SQLConnectState.connected => l10n.ai_state_connected,
-      SQLConnectState.executing => l10n.ai_state_executing,
-      SQLConnectState.connecting => l10n.ai_state_connecting,
-      SQLConnectState.unHealth => l10n.ai_state_unhealthy,
-      SQLConnectState.failed => l10n.ai_state_failed,
-      SQLConnectState.disconnected => l10n.ai_state_disconnected,
-    };
-  }
-
   Color _stateColor(BuildContext context, SQLConnectState state) {
     final scheme = Theme.of(context).colorScheme;
     return switch (state) {
@@ -175,64 +165,6 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     }
   }
 
-  Future<void> _showQueryResult(
-    BuildContext context,
-    AIDBSessionModel dbSession,
-    SQLResultDetailModel query,
-  ) async {
-    final data = query.data;
-    if (query.state != SQLExecuteState.done || data == null) return;
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) {
-        final theme = Theme.of(context);
-        final l10n = AppLocalizations.of(context)!;
-        return CustomDialog(
-          title: l10n.ai_sql_result,
-          subtitle: '${dbSession.instanceName} · #${query.resultId.value}',
-          titleIcon: Icon(Icons.table_chart_outlined, size: kIconSizeMedium, color: theme.colorScheme.primary),
-          maxWidth: 1100,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.close),
-            ),
-          ],
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SqlChatField(
-                name: '',
-                codes: query.query ?? '',
-                dbType: dbSession.dbType,
-                onRun: null,
-                topSpacing: false,
-                maxHeight: 120,
-                contentPadding: const EdgeInsets.fromLTRB(
-                  kSpacingSmall,
-                  kSpacingSmall,
-                  kIconButtonSizeSmall + kSpacingSmall,
-                  kSpacingSmall,
-                ),
-                actionPadding: const EdgeInsets.all(2),
-              ),
-              const SizedBox(height: kSpacingSmall),
-              Text(
-                _resultMetaText(context, query),
-                style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: kSpacingSmall),
-              Expanded(
-                child: data.columns.isEmpty ? const SqlResultSuccessView() : SqlResultGridView(data: data),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   String _resultMetaText(BuildContext context, SQLResultDetailModel query) {
     final l10n = AppLocalizations.of(context)!;
     final parts = <String>[];
@@ -240,7 +172,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     switch (query.state) {
       case SQLExecuteState.init:
       case SQLExecuteState.executing:
-        parts.add(l10n.ai_state_executing);
+        break;
       case SQLExecuteState.done:
         if (data != null) {
           if (data.columns.isEmpty) {
@@ -263,7 +195,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
   String _queryMetaText(BuildContext context, SQLResultDetailModel query) {
     final l10n = AppLocalizations.of(context)!;
     return switch (query.state) {
-      SQLExecuteState.init || SQLExecuteState.executing => l10n.ai_state_executing,
+      SQLExecuteState.init || SQLExecuteState.executing => '',
       SQLExecuteState.done => query.executeTime?.format() ?? l10n.ai_execution_success,
       SQLExecuteState.error => l10n.ai_execution_failed,
       SQLExecuteState.cancel => l10n.ai_execution_cancelled,
@@ -306,6 +238,19 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     return bundle;
   }
 
+  Widget _sectionHeader(BuildContext context, Widget child) {
+    return Container(
+      height: kIconButtonSizeSmall + kSpacingTiny * 2,
+      padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall, vertical: kSpacingTiny),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildDbSessionsSection(
     BuildContext context,
     WidgetRef ref,
@@ -316,11 +261,11 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final dbSessionService = ref.read(aIDBSessionsServiceProvider.notifier);
-    return Padding(
-      padding: const EdgeInsets.all(kSpacingSmall),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeader(
+          context,
           Row(
             children: [
               Icon(Icons.storage_outlined, size: kIconSizeSmall, color: scheme.primary),
@@ -339,45 +284,42 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
               ),
             ],
           ),
-          const SizedBox(height: kSpacingSmall),
-          if (dbSessions.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: kSpacingSmall),
-              child: Text(
-                l10n.ai_no_sessions,
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            )
-          else
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 210),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    for (var i = 0; i < dbSessions.length; i++) ...[
-                      if (i > 0) const SizedBox(height: kSpacingTiny),
-                      _DbSessionTile(
-                        session: dbSessions[i],
-                        selected: dbSessions[i].id == selectedDbSessionId,
-                        stateLabel: _stateLabel(context, dbSessions[i].state),
-                        stateColor: _stateColor(context, dbSessions[i].state),
-                        onTap: () => setState(() => _selectedDbSessionId = dbSessions[i].id),
-                        onReconnect: () => _runDbSessionAction(
-                          context,
-                          () => dbSessionService.reconnectSession(session.id, dbSessions[i].id),
-                        ),
-                        onRemove: () => _runDbSessionAction(
-                          context,
-                          () => dbSessionService.closeSession(session.id, dbSessions[i].id),
-                        ),
-                      ),
-                    ],
-                  ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kSpacingTiny, vertical: kSpacingSmall),
+          child: dbSessions.isEmpty
+              ? Text(
+                  l10n.ai_no_sessions,
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                )
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 210),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < dbSessions.length; i++) ...[
+                          if (i > 0) const SizedBox(height: kSpacingTiny),
+                          _DbSessionTile(
+                            session: dbSessions[i],
+                            selected: dbSessions[i].id == selectedDbSessionId,
+                            stateColor: _stateColor(context, dbSessions[i].state),
+                            onTap: () => setState(() => _selectedDbSessionId = dbSessions[i].id),
+                            onReconnect: () => _runDbSessionAction(
+                              context,
+                              () => dbSessionService.reconnectSession(session.id, dbSessions[i].id),
+                            ),
+                            onRemove: () => _runDbSessionAction(
+                              context,
+                              () => dbSessionService.closeSession(session.id, dbSessions[i].id),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -392,6 +334,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final summary = (query.query ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final meta = _queryMetaText(context, query);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
@@ -420,11 +363,13 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                     style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary),
                   ),
                 ],
-                const SizedBox(width: kSpacingTiny),
-                Text(
-                  _queryMetaText(context, query),
-                  style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(width: kSpacingTiny),
+                  Text(
+                    meta,
+                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
               ],
             ),
           ),
@@ -441,14 +386,12 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final successCount = queries.where((query) => query.state == SQLExecuteState.done).length;
-    final failedCount = queries.where((query) => query.state == SQLExecuteState.error).length;
     final latestQueryId = queries.isEmpty ? null : queries.first.resultId.value;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingSmall, kSpacingSmall),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeader(
+          context,
           Row(
             children: [
               Icon(Icons.query_stats, size: kIconSizeSmall, color: scheme.primary),
@@ -459,39 +402,35 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
                 '(${queries.length})',
                 style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
-              const Spacer(),
-              if (queries.isNotEmpty)
-                Text(
-                  '${l10n.ai_execution_success} $successCount · ${l10n.ai_execution_failed} $failedCount',
-                  style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
             ],
           ),
-          if (queries.isNotEmpty) ...[
-            const SizedBox(height: kSpacingSmall),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 168),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    for (final query in queries)
-                      _buildQueryRow(
-                        context,
-                        l10n,
-                        query,
-                        selected: query.resultId.value == selectedQueryId,
-                        latest: query.resultId.value == latestQueryId,
-                        onTap: () => setState(() {
-                          _selectedQueryByDbSession[query.resultId.sessionId.value] = query.resultId.value;
-                        }),
-                      ),
-                  ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kSpacingTiny, vertical: kSpacingSmall),
+          child: queries.isEmpty
+              ? const SizedBox.shrink()
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 168),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (final query in queries)
+                          _buildQueryRow(
+                            context,
+                            l10n,
+                            query,
+                            selected: query.resultId.value == selectedQueryId,
+                            latest: query.resultId.value == latestQueryId,
+                            onTap: () => setState(() {
+                              _selectedQueryByDbSession[query.resultId.sessionId.value] = query.resultId.value;
+                            }),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -515,7 +454,7 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
         }
         final bundle = _gridBundleFor(context, query.resultId.value, data);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(kSpacingSmall, 0, kSpacingSmall, kSpacingSmall),
+          padding: const EdgeInsets.fromLTRB(0, 0, kSpacingSmall, kSpacingSmall),
           child: DataGrid(
             key: ValueKey('ai-result-${query.resultId.value}'),
             controller: bundle.controller,
@@ -537,60 +476,49 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingSmall, kSpacingTiny),
-          child: Row(
+        _sectionHeader(
+          context,
+          Row(
             children: [
               Icon(Icons.table_chart_outlined, size: kIconSizeSmall, color: scheme.primary),
               const SizedBox(width: kSpacingTiny),
               Text(l10n.ai_sql_result, style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
-              const Spacer(),
-              if (query != null && dbSession != null)
-                RectangleIconButton.small(
-                  tooltip: l10n.ai_expand_result,
-                  icon: Icons.open_in_full,
-                  onPressed: () => _showQueryResult(context, dbSession, query),
-                ),
-            ],
-          ),
-        ),
-        if (query == null || dbSession == null)
-          Expanded(child: SqlResultEmptyView(message: l10n.ai_query_empty))
-        else
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: kSpacingSmall),
-                  child: SqlChatField(
-                    name: '',
-                    codes: query.query ?? '',
-                    dbType: dbSession.dbType,
-                    onRun: null,
-                    topSpacing: false,
-                    maxHeight: 84,
-                    contentPadding: const EdgeInsets.fromLTRB(
-                      kSpacingSmall,
-                      kSpacingSmall,
-                      kIconButtonSizeSmall + kSpacingSmall,
-                      kSpacingSmall,
-                    ),
-                    actionPadding: const EdgeInsets.all(2),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingSmall, kSpacingTiny),
+              if (query != null) ...[
+                const SizedBox(width: kSpacingSmall),
+                Expanded(
                   child: Text(
                     _resultMetaText(context, query),
                     style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Expanded(child: _buildQueryBody(context, l10n, query.data, query)),
+              ] else
+                const Spacer(),
+              if (query != null && dbSession != null) ...[
+                RectangleIconButton.small(
+                  tooltip: l10n.ai_sql_view_sql,
+                  icon: Icons.code,
+                  backgroundColor: _showSqlCode ? scheme.primaryContainer : null,
+                  onPressed: () => setState(() => _showSqlCode = true),
+                ),
+                RectangleIconButton.small(
+                  tooltip: l10n.ai_sql_view_result,
+                  icon: Icons.grid_on,
+                  backgroundColor: !_showSqlCode ? scheme.primaryContainer : null,
+                  onPressed: () => setState(() => _showSqlCode = false),
+                ),
               ],
-            ),
+            ],
           ),
+        ),
+        if (query == null || dbSession == null)
+          Expanded(child: SqlResultEmptyView(message: l10n.ai_query_empty))
+        else if (_showSqlCode)
+          Expanded(
+            child: _ReadOnlySqlView(sql: query.query ?? '', dbType: dbSession.dbType),
+          )
+        else
+          Expanded(child: _buildQueryBody(context, l10n, query.data, query)),
       ],
     );
   }
@@ -665,7 +593,6 @@ class _AISessionSidePanelState extends ConsumerState<AISessionSidePanel> {
 class _DbSessionTile extends StatelessWidget {
   final AIDBSessionModel session;
   final bool selected;
-  final String stateLabel;
   final Color stateColor;
   final VoidCallback onTap;
   final VoidCallback onReconnect;
@@ -674,7 +601,6 @@ class _DbSessionTile extends StatelessWidget {
   const _DbSessionTile({
     required this.session,
     required this.selected,
-    required this.stateLabel,
     required this.stateColor,
     required this.onTap,
     required this.onReconnect,
@@ -687,6 +613,24 @@ class _DbSessionTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final connecting = session.state == SQLConnectState.connecting;
+    final error = (session.error ?? '').trim();
+    final statusIndicator = SizedBox(
+      width: kIconSizeSmall,
+      height: kIconSizeSmall,
+      child: Center(
+        child: connecting
+            ? SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 2, color: stateColor),
+              )
+            : Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: stateColor, shape: BoxShape.circle),
+              ),
+      ),
+    );
     return Material(
       color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
@@ -698,73 +642,47 @@ class _DbSessionTile extends StatelessWidget {
         onTap: onTap,
         hoverColor: scheme.surfaceContainer,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingSmall, kSpacingTiny, kSpacingSmall),
+          padding: const EdgeInsets.all(kSpacingTiny),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: connecting
-                    ? SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: stateColor),
-                      )
-                    : Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(color: stateColor, shape: BoxShape.circle),
-                      ),
+              if (error.isNotEmpty)
+                Tooltip(
+                  message: error,
+                  child: statusIndicator,
+                )
+              else
+                statusIndicator,
+              const SizedBox(width: kSpacingTiny),
+              Image.asset(
+                connectionMetaMap[session.dbType]!.logoAssertPath,
+                width: kIconSizeSmall,
+                height: kIconSizeSmall,
               ),
-              const SizedBox(width: kSpacingSmall),
+              const SizedBox(width: kSpacingTiny),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      session.instanceName.isEmpty ? '#${session.instanceId.value}' : session.instanceName,
-                      style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        session.dbType.name,
-                        session.schema?.toString() ?? l10n.ai_default_schema,
-                        stateLabel,
-                      ].join(' · '),
-                      style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if ((session.error ?? '').trim().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          session.error!,
-                          style: theme.textTheme.labelSmall?.copyWith(color: scheme.error),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
+                child: Text(
+                  session.instanceName.isEmpty ? '#${session.instanceId.value}' : session.instanceName,
+                  style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  RectangleIconButton.tiny(
-                    tooltip: l10n.ai_reconnect,
-                    icon: Icons.refresh,
-                    onPressed: connecting ? null : onReconnect,
-                  ),
-                  RectangleIconButton.tiny(
-                    tooltip: l10n.ai_remove,
-                    icon: Icons.close,
-                    onPressed: onRemove,
-                  ),
-                ],
+              RectangleIconButton(
+                tooltip: l10n.ai_reconnect,
+                icon: Icons.link_rounded,
+                iconColor: scheme.primary,
+                size: kIconButtonSizeTiny,
+                iconSize: kIconSizeSmall,
+                padding: 0,
+                onPressed: connecting ? null : onReconnect,
+              ),
+              RectangleIconButton(
+                tooltip: l10n.ai_remove,
+                icon: Icons.close,
+                size: kIconButtonSizeTiny,
+                iconSize: kIconSizeSmall,
+                padding: 0,
+                onPressed: onRemove,
               ),
             ],
           ),
@@ -908,6 +826,68 @@ class _AddDbSessionDialogState extends ConsumerState<_AddDbSessionDialog> {
           child: Text(l10n.confirm),
         ),
       ],
+    );
+  }
+}
+
+/// 只读 SQL 预览，直接占满所在区域并保留行号与语法高亮。
+class _ReadOnlySqlView extends StatefulWidget {
+  final String sql;
+  final DatabaseType dbType;
+
+  const _ReadOnlySqlView({required this.sql, required this.dbType});
+
+  @override
+  State<_ReadOnlySqlView> createState() => _ReadOnlySqlViewState();
+}
+
+class _ReadOnlySqlViewState extends State<_ReadOnlySqlView> {
+  late final SqlEditorController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = SqlEditorController(text: widget.sql, dialectType: widget.dbType.dialectType);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReadOnlySqlView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sql != widget.sql) {
+      _controller.setInitialText(widget.sql);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final textStyle = const TextStyle(fontSize: 13, height: 1.4).merge(
+      GoogleFonts.robotoMono(
+        textStyle: theme.textTheme.bodyMedium,
+        color: scheme.onSurface,
+        letterSpacing: 0,
+      ),
+    );
+    return SqlEditor(
+      controller: _controller,
+      dialect: widget.dbType.dialectType,
+      autofocus: false,
+      autocompleteSymbols: false,
+      readOnly: true,
+      theme: SqlEditorTheme(
+        textStyle: textStyle,
+        contentPadding: const EdgeInsets.all(kSpacingSmall),
+        gutterSpacing: kSpacingTiny,
+        gutterTextColor: scheme.onSurfaceVariant,
+        gutterHighlightColor: Colors.transparent,
+      ),
     );
   }
 }

@@ -180,6 +180,7 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
     int index,
     int visibleLength,
     AIWidgetDisplay widgetDisplay,
+    Map<String, LlmToolCall> toolCallsById,
   ) {
     final sessions = widget.detail.dbSessions.dbSessions;
     final dbType = sessions.isEmpty ? DatabaseType.mysql : sessions.first.dbType;
@@ -213,7 +214,8 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
             return const SizedBox.shrink();
           }
         }
-        return ToolCallWidget(message: message);
+        final toolCall = message.toolCallId == null ? null : toolCallsById[message.toolCallId];
+        return ToolCallWidget(message: message, toolCall: toolCall);
       case AgentSystemMessage():
       case AgentCompactMessage():
         return const SizedBox.shrink();
@@ -222,17 +224,28 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
 
   Widget _centeredContent(
     Widget child, {
-    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: kSpacingMedium),
+    required double horizontalPadding,
+    double top = 0,
+    double bottom = 0,
   }) {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: kAIContentMaxWidth),
         child: SizedBox(
           width: double.infinity,
-          child: Padding(padding: padding, child: child),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(horizontalPadding, top, horizontalPadding, bottom),
+            child: child,
+          ),
         ),
       ),
     );
+  }
+
+  double _horizontalPaddingForWidth(double width) {
+    final t = ((width - kAIContentWidthStart) / (kAIContentWidthEnd - kAIContentWidthStart)).clamp(0.0, 1.0);
+    final eased = t * t * (3 - 2 * t);
+    return kAIContentPaddingMin + (kAIContentPaddingMax - kAIContentPaddingMin) * eased;
   }
 
   @override
@@ -246,102 +259,129 @@ class _AISessionViewState extends ConsumerState<AISessionView> {
         agent.busy && !agent.hasInteraction && (displayMessages.isEmpty || _shouldWaitAfter(displayMessages.last));
     final itemCount = displayMessages.length + (showWaiting ? 1 : 0);
     final widgetDisplay = resolveWidgetDisplay(displayMessages);
+    final toolCallsById = <String, LlmToolCall>{};
+    for (final message in displayMessages) {
+      if (message is AgentAssistantMessage) {
+        for (final call in message.toolCalls) {
+          if (call.id.isNotEmpty) toolCallsById[call.id] = call;
+        }
+      }
+    }
 
-    return SizedBox(
-      width: double.infinity,
-      height: double.infinity,
-      child: Column(
-        children: [
-          Expanded(
-            child: ChatListView(
-              chatScrollController: _scrollController,
-              itemCount: itemCount,
-              bottomAnchorHeight: 80,
-              itemBuilder: (context, index) {
-                if (index >= displayMessages.length) {
-                  return _centeredContent(const AIWaitingIndicator());
-                }
-                return _centeredContent(
-                  _buildMessage(displayMessages[index], index, displayMessages.length, widgetDisplay),
-                );
-              },
-            ),
-          ),
-          if (error != null)
-            _centeredContent(
-              Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingTiny, kSpacingTiny, kSpacingTiny),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        aiErrorMessage(context, error),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onErrorContainer,
-                        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontalPadding = _horizontalPaddingForWidth(constraints.maxWidth);
+        return SizedBox(
+          width: double.infinity,
+          height: double.infinity,
+          child: Column(
+            children: [
+              Expanded(
+                child: ChatListView(
+                  chatScrollController: _scrollController,
+                  itemCount: itemCount,
+                  bottomAnchorHeight: 80,
+                  itemBuilder: (context, index) {
+                    if (index >= displayMessages.length) {
+                      return _centeredContent(
+                        const AIWaitingIndicator(),
+                        horizontalPadding: horizontalPadding,
+                      );
+                    }
+                    return _centeredContent(
+                      _buildMessage(
+                        displayMessages[index],
+                        index,
+                        displayMessages.length,
+                        widgetDisplay,
+                        toolCallsById,
                       ),
-                    ),
-                    RectangleIconButton.tiny(
-                      tooltip: AppLocalizations.of(context)!.ai_dismiss,
-                      icon: Icons.close,
-                      iconColor: Theme.of(context).colorScheme.onErrorContainer,
-                      onPressed: () => service.clearError(widget.detail.sessionId),
-                    ),
-                  ],
+                      horizontalPadding: horizontalPadding,
+                    );
+                  },
                 ),
               ),
-              padding: const EdgeInsets.fromLTRB(kSpacingMedium, 0, kSpacingMedium, kSpacingSmall),
-            ),
-          if (agent.approval != null)
-            _centeredContent(
-              AIAgentApprovalCard(
-                request: agent.approval!,
-                onResolve: (approved) => service.resolveApproval(
-                  widget.detail.sessionId,
-                  approved,
-                  requestId: agent.approval!.id,
-                ),
-              ),
-              padding: const EdgeInsets.fromLTRB(kSpacingMedium, 0, kSpacingMedium, kSpacingSmall),
-            )
-          else if (agent.compactPrompt)
-            _centeredContent(
-              AIAgentCompactCard(
-                onResolve: (allowed) => service.resolveCompact(widget.detail.sessionId, allowed),
-              ),
-              padding: const EdgeInsets.fromLTRB(kSpacingMedium, 0, kSpacingMedium, kSpacingSmall),
-            ),
-          _centeredContent(
-            AIAgentComposerCard(
-              sessionId: widget.detail.sessionId,
-              session: widget.detail.session,
-              agent: agent,
-              pendingImages: _pendingImages,
-              onRemoveImage: _removePendingImage,
-              onPickImages: _pickImages,
-              llmAgents: widget.detail.llmAgents,
-              controller: _inputController,
-              modelSearchTextController: _modelSearchController,
-              mentionCandidatesBuilder: _mentionCandidates,
-              mentionItemBuilder: _mentionItemBuilder,
-              floatingPanel: pendingQuestion == null
-                  ? null
-                  : AIAgentAskCard(
-                      question: pendingQuestion,
-                      onSubmit: (answer) => service.resolveQuestion(widget.detail.sessionId, answer),
-                      onCancel: () => service.cancelQuestion(widget.detail.sessionId),
+              if (error != null)
+                _centeredContent(
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(8),
                     ),
-              onSubmit: _sendMessage,
-              padding: EdgeInsets.zero,
-            ),
-            padding: const EdgeInsets.fromLTRB(kSpacingMedium, 0, kSpacingMedium, kSpacingMedium),
+                    padding: const EdgeInsets.fromLTRB(kSpacingSmall, kSpacingTiny, kSpacingTiny, kSpacingTiny),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SelectableText(
+                            aiErrorMessage(context, error),
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                        RectangleIconButton.tiny(
+                          tooltip: AppLocalizations.of(context)!.ai_dismiss,
+                          icon: Icons.close,
+                          iconColor: Theme.of(context).colorScheme.onErrorContainer,
+                          onPressed: () => service.clearError(widget.detail.sessionId),
+                        ),
+                      ],
+                    ),
+                  ),
+                  horizontalPadding: horizontalPadding,
+                  bottom: kSpacingSmall,
+                ),
+              if (agent.approval != null)
+                _centeredContent(
+                  AIAgentApprovalCard(
+                    request: agent.approval!,
+                    onResolve: (approved) => service.resolveApproval(
+                      widget.detail.sessionId,
+                      approved,
+                      requestId: agent.approval!.id,
+                    ),
+                  ),
+                  horizontalPadding: horizontalPadding,
+                  bottom: kSpacingSmall,
+                )
+              else if (agent.compactPrompt)
+                _centeredContent(
+                  AIAgentCompactCard(
+                    onResolve: (allowed) => service.resolveCompact(widget.detail.sessionId, allowed),
+                  ),
+                  horizontalPadding: horizontalPadding,
+                  bottom: kSpacingSmall,
+                ),
+              _centeredContent(
+                AIAgentComposerCard(
+                  sessionId: widget.detail.sessionId,
+                  session: widget.detail.session,
+                  agent: agent,
+                  pendingImages: _pendingImages,
+                  onRemoveImage: _removePendingImage,
+                  onPickImages: _pickImages,
+                  llmAgents: widget.detail.llmAgents,
+                  controller: _inputController,
+                  modelSearchTextController: _modelSearchController,
+                  mentionCandidatesBuilder: _mentionCandidates,
+                  mentionItemBuilder: _mentionItemBuilder,
+                  floatingPanel: pendingQuestion == null
+                      ? null
+                      : AIAgentAskCard(
+                          question: pendingQuestion,
+                          onSubmit: (answer) => service.resolveQuestion(widget.detail.sessionId, answer),
+                          onCancel: () => service.cancelQuestion(widget.detail.sessionId),
+                        ),
+                  onSubmit: _sendMessage,
+                  padding: EdgeInsets.zero,
+                ),
+                horizontalPadding: horizontalPadding,
+                bottom: kSpacingMedium,
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

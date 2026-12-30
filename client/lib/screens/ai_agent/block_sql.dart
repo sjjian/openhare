@@ -7,10 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:client/l10n/app_localizations.dart';
 
 class SqlChatField extends StatefulWidget {
-  final String name;
   final String codes;
   final DatabaseType dbType;
-  final Function(String)? onRun;
 
   /// 是否在顶部留出消息卡片的标准间距，输入框侧栏预览可关闭。
   final bool topSpacing;
@@ -28,8 +26,6 @@ class SqlChatField extends StatefulWidget {
     super.key,
     required this.dbType,
     required this.codes,
-    required this.onRun,
-    required this.name,
     this.topSpacing = true,
     this.contentPadding,
     this.actionPadding,
@@ -80,15 +76,6 @@ class _SqlChatFieldState extends State<SqlChatField> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.name == "sql")
-          RectangleIconButton.small(
-            tooltip: AppLocalizations.of(context)!.button_tooltip_run_sql_new_tab,
-            icon: Icons.not_started_outlined,
-            iconColor: (widget.onRun != null) ? Colors.green : Colors.grey,
-            onPressed: () {
-              widget.onRun?.call(widget.codes);
-            },
-          ),
         RectangleIconButton.small(
           tooltip: AppLocalizations.of(context)!.button_tooltip_copy_sql,
           icon: _copied ? Icons.done : Icons.content_paste,

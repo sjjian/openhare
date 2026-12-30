@@ -6,6 +6,12 @@ const double navigationRailWidth = 68;
 // AI content column max width (messages, cards and composer share it).
 const double kAIContentMaxWidth = 960;
 
+// AI 对话区响应式水平 padding：窄布局留白小，宽布局留白大以聚焦内容。
+const double kAIContentPaddingMin = 12;
+const double kAIContentPaddingMax = 64;
+const double kAIContentWidthStart = 400;
+const double kAIContentWidthEnd = 900;
+
 // 组件之间的间距
 const double kSpacingTiny = 5.0;
 const double kSpacingSmall = 10.0;

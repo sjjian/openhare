@@ -1,7 +1,9 @@
 import 'package:client/l10n/app_localizations.dart';
 import 'package:client/models/sessions.dart';
+import 'package:client/screens/sessions/session_drawer_sql_result.dart';
 import 'package:client/screens/sessions/session_operation_bar.dart';
 import 'package:client/services/sessions/session_controller.dart';
+import 'package:client/services/sessions/session_drawer.dart';
 import 'package:client/services/sessions/session_metadata.dart';
 import 'package:client/services/sessions/sessions.dart';
 import 'package:client/widgets/button.dart';
@@ -123,6 +125,19 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
   Future<void> _onSelected(DataNode node) async {
     if (node is! DataValueNode) return;
     ref.read(selectedMetadataTreeNodeProvider.notifier).select(node);
+    final drawer = ref.read(sessionDrawerProvider);
+    ref.read(sessionDrawerServicesProvider(drawer.sessionId).notifier).showMetadataDetail();
+    SQLResultController.clearSelectedCells(drawer.sessionId);
+  }
+
+  void _closeMetadataDetail() {
+    ref.read(selectedMetadataTreeNodeProvider.notifier).clear();
+  }
+
+  void _closeSqlResultDetail(SessionDrawerModel drawer) {
+    ref.read(selectedMetadataTreeNodeProvider.notifier).clear();
+    ref.read(sessionDrawerServicesProvider(drawer.sessionId).notifier).clearSqlResult();
+    SQLResultController.clearSelectedCells(drawer.sessionId);
   }
 
   Widget _toolbar(BuildContext context, SessionController sessionController) {
@@ -244,6 +259,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
 
   Widget _actionToolbar(BuildContext context, DataValueNode node) {
     final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
     final leading = <Widget>[];
     Widget? more;
 
@@ -329,19 +345,42 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
         addCopy();
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 2, 2, 2),
+    return Container(
+      height: kIconButtonSizeSmall,
+      padding: const EdgeInsets.symmetric(horizontal: kSpacingTiny),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+      ),
       child: Row(
         children: [
+          _metaTypeIcon(context, node.metaType, size: kIconSizeSmall),
+          const SizedBox(width: kSpacingTiny),
+          Expanded(
+            child: Tooltip(
+              message: node.name,
+              child: Text(
+                node.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+          ),
           ...leading,
-          const Spacer(),
           if (more != null) more,
+          RectangleIconButton.small(
+            tooltip: l10n.close,
+            icon: Icons.close,
+            onPressed: _closeMetadataDetail,
+          ),
         ],
       ),
     );
   }
 
-  Widget _metaTypeIcon(BuildContext context, MetaType type) {
+  Widget _metaTypeIcon(BuildContext context, MetaType type, {double size = kIconSizeTiny}) {
     final scheme = Theme.of(context).colorScheme;
     final (icon, color) = switch (type) {
       MetaType.database => (HugeIcons.strokeRoundedDatabase, scheme.primary),
@@ -349,7 +388,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
       MetaType.table => (HugeIcons.strokeRoundedTable, scheme.primary),
       _ => (HugeIcons.strokeRoundedTable, scheme.onSurfaceVariant),
     };
-    return HugeIcon(size: kIconSizeTiny, icon: icon, color: color);
+    return HugeIcon(size: size, icon: icon, color: color);
   }
 
   Widget _pathCrumb(BuildContext context, MetaType type, String name) {
@@ -480,8 +519,9 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     BuildContext context,
     DataTreeController controller,
     SessionController sessionController,
-    DataNode? selected,
-  ) {
+    DataNode? selected, {
+    required bool selectedDimmed,
+  }) {
     final l10n = AppLocalizations.of(context)!;
     final filterQuery = sessionController.metadataSearchController.text;
     final hasFilter = filterQuery.trim().isNotEmpty;
@@ -516,6 +556,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
       selectedNode: selected,
       filterQuery: filterQuery,
       onSelected: _onSelected,
+      selectedDimmed: selectedDimmed,
     );
   }
 
@@ -523,9 +564,12 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     BuildContext context,
     DataTreeController controller,
     SessionController sessionController,
+    SessionDrawerModel drawer,
     DataNode? selected,
   ) {
     final selectedValue = selected is DataValueNode ? selected : null;
+    final showSqlResult = drawer.detailMode == DrawerDetailMode.sqlResult && drawer.sqlResult != null;
+    final showDetail = showSqlResult || selectedValue != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -535,14 +579,23 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
           child: SplitView(
             controller: sessionController.metadataDetailSplitViewCtrl,
             axis: Axis.vertical,
-            showSecond: selectedValue != null,
+            showSecond: showDetail,
             first: _treePane(
               context,
               controller,
               sessionController,
               selected,
+              selectedDimmed: showSqlResult,
             ),
-            second: selectedValue == null ? const SizedBox.shrink() : _detailPanel(context, selectedValue),
+            second: showSqlResult
+                ? SessionDrawerSqlResultDetail(
+                    result: drawer.sqlResult!,
+                    column: drawer.sqlColumn,
+                    onClose: () => _closeSqlResultDetail(drawer),
+                  )
+                : selectedValue == null
+                ? const SizedBox.shrink()
+                : _detailPanel(context, selectedValue),
           ),
         ),
       ],
@@ -554,9 +607,11 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
     final model = ref.watch(selectedSessionMetadataTreeProvider);
     final sessionController = ref.watch(selectedSessionControllerProvider);
     final selected = ref.watch(selectedMetadataTreeNodeProvider);
+    final drawer = ref.watch(sessionDrawerProvider);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(kSpacingTiny, kSpacingTiny, kSpacingTiny - 2, kSpacingTiny),
+      // 左侧紧邻分割线，右侧多留一个分割线宽度才能与左侧视觉对齐
+      padding: const EdgeInsets.fromLTRB(kSpacingTiny, kSpacingTiny, kSpacingTiny + kDividerThickness, kSpacingTiny),
       child: model.when(
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,
@@ -564,6 +619,7 @@ class _SessionDrawerMetadataState extends ConsumerState<SessionDrawerMetadata> {
           context,
           value.metadataTreeCtrl,
           sessionController,
+          drawer,
           selected,
         ),
         error: (error, trace) => errorPage(context, error.toString()),

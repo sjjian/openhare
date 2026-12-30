@@ -78,6 +78,15 @@ abstract class AIDBSessionsRepo {
     String schemaText,
   );
 
+  /// Public opaque ids exposed to the AI tools for one in-memory state.
+  String publicSessionId(AISessionId sessionId, SessionId dbSessionId);
+
+  SessionId? resolvePublicSessionId(AISessionId sessionId, String publicSessionId);
+
+  String publicQueryId(AISessionId sessionId, int queryId);
+
+  int? resolvePublicQueryId(AISessionId sessionId, String publicQueryId);
+
   SQLResultDetailModel runQuery(AISessionId sessionId, SessionId dbSessionId, String sql);
 
   SQLResultDetailModel queryOf(AISessionId sessionId, int queryId);
@@ -93,6 +102,8 @@ abstract class AIDBSessionsRepo {
   BaseQueryResult? queryResult(AISessionId sessionId, int queryId);
 
   void cancelQuery(AISessionId sessionId, int queryId);
+
+  void cancelQueries(AISessionId sessionId);
 
   Future<void> disposeSession(AISessionId sessionId);
 
@@ -163,6 +174,15 @@ abstract class AISessionsModel with _$AISessionsModel {
     if (selected == null) return -1;
     return sessions.indexOf(selected);
   }
+}
+
+/// AI 会话右侧栏展开状态。
+@freezed
+abstract class AISessionDrawerModel with _$AISessionDrawerModel {
+  const factory AISessionDrawerModel({
+    required AISessionId sessionId,
+    required bool isRightPageOpen,
+  }) = _AISessionDrawerModel;
 }
 
 /// Everything the AI session detail page needs for one selected session.

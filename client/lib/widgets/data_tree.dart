@@ -498,6 +498,7 @@ class DataTree extends StatefulWidget {
   final DataNode? selectedNode;
   final String filterQuery;
   final ValueChanged<DataNode>? onSelected;
+  final bool selectedDimmed;
 
   const DataTree({
     super.key,
@@ -506,6 +507,7 @@ class DataTree extends StatefulWidget {
     this.selectedNode,
     this.filterQuery = '',
     this.onSelected,
+    this.selectedDimmed = false,
   });
 
   @override
@@ -563,6 +565,7 @@ class _DataTreeState extends State<DataTree> {
       indentPerLevel: _indentPerLevel,
       height: _rowHeight,
       selected: identical(widget.selectedNode, node),
+      selectedDimmed: widget.selectedDimmed,
       expanded: controller.isExpanded(node),
       hasChildren: children.isNotEmpty,
       pinned: pinned,
@@ -673,6 +676,7 @@ class _TreeRow extends StatefulWidget {
   final double indentPerLevel;
   final double height;
   final bool selected;
+  final bool selectedDimmed;
   final bool expanded;
   final bool hasChildren;
   final bool pinned;
@@ -686,6 +690,7 @@ class _TreeRow extends StatefulWidget {
     required this.indentPerLevel,
     required this.height,
     required this.selected,
+    this.selectedDimmed = false,
     required this.expanded,
     required this.hasChildren,
     this.pinned = false,
@@ -709,7 +714,7 @@ class _TreeRowState extends State<_TreeRow> {
     final colorScheme = Theme.of(context).colorScheme;
     Color? bg;
     if (widget.selected) {
-      bg = colorScheme.primaryContainer;
+      bg = widget.selectedDimmed ? colorScheme.surfaceContainerLow : colorScheme.primaryContainer;
     } else if (isEnter) {
       bg = colorScheme.surfaceContainer; // meta data detail 鼠标移入的颜色.
     } else if (widget.pinned) {
@@ -754,7 +759,7 @@ class _TreeRowState extends State<_TreeRow> {
                 (isOpen) ? widget.node.openIcons(context) : widget.node.closeIcons(context),
                 const SizedBox(width: kSpacingTiny),
                 Expanded(
-                  child: widget.node.builder(context, isOpen || widget.selected),
+                  child: widget.node.builder(context, isOpen || (widget.selected && !widget.selectedDimmed)),
                 ),
               ],
             ),

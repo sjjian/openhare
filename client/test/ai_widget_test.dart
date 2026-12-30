@@ -193,6 +193,47 @@ void main() {
     expect(decoded.toolResult?.data, message.toolResult!.data);
   });
 
+  test('widget replay rebuilds meta from compact output and tool call arguments', () {
+    final meta = _sampleMeta();
+    const toolCallId = 'call-1';
+    const rawArgs = {
+      'widgetId': 'sales_overview',
+      'title': 'Sales overview',
+      'root': {
+        'type': 'text',
+        'text': 'hello',
+      },
+    };
+    final display = resolveWidgetDisplay([
+      AgentMessage.assistant(
+        toolCalls: [
+          LlmToolCall(
+            id: toolCallId,
+            name: showWidgetToolName,
+            arguments: jsonEncode(rawArgs),
+          ),
+        ],
+      ),
+      AgentMessage.tool(
+        toolCallId: toolCallId,
+        toolName: showWidgetToolName,
+        toolResult: ToolResult.ok(
+          showWidgetToolName,
+          data: jsonEncode({
+            'status': 'ok',
+            'widgetId': 'sales_overview',
+            'title': 'Sales overview',
+            'summary': 'Widget rendered',
+          }),
+        ),
+      ),
+    ]);
+    expect(display.byOwnerMessageIndex.keys.toList(), [1]);
+    expect(display.byOwnerMessageIndex[1]?['widgetId'], 'sales_overview');
+    expect((display.byOwnerMessageIndex[1]?['root'] as Map)['type'], 'text');
+    expect(meta['widgetId'], 'sales_overview');
+  });
+
   test('widget replay keeps owner message and hides later updates', () {
     final first = _sampleMeta();
     final second = {...first, 'title': 'Updated overview'};

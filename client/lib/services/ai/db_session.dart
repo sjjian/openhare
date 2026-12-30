@@ -39,6 +39,23 @@ class AIDBSessionsService extends _$AIDBSessionsService {
   AIDBSessionModel? dbSessionOf(AISessionId sessionId, SessionId dbSessionId) =>
       _repo.getDbSession(sessionId, dbSessionId);
 
+  /// Opaque AI-facing id for a database session; stable until that session is
+  /// closed, unique per app-run state.
+  String publicSessionId(AISessionId sessionId, SessionId dbSessionId) => _repo.publicSessionId(sessionId, dbSessionId);
+
+  SessionId? resolveSessionId(AISessionId sessionId, String publicSessionId) =>
+      _repo.resolvePublicSessionId(sessionId, publicSessionId);
+
+  AIDBSessionModel? dbSessionByPublicId(AISessionId sessionId, String publicSessionId) {
+    final resolved = resolveSessionId(sessionId, publicSessionId);
+    return resolved == null ? null : dbSessionOf(sessionId, resolved);
+  }
+
+  String publicQueryId(AISessionId sessionId, int queryId) => _repo.publicQueryId(sessionId, queryId);
+
+  int? resolveQueryId(AISessionId sessionId, String publicQueryId) =>
+      _repo.resolvePublicQueryId(sessionId, publicQueryId);
+
   Future<AIDBSessionModel> openSession(
     AISessionId sessionId, {
     required InstanceId instanceId,
@@ -67,8 +84,9 @@ class AIDBSessionsService extends _$AIDBSessionsService {
       if (instance == null) continue;
       try {
         final dbSession = await openSession(sessionId, instanceId: instance.id);
+        final publicId = publicSessionId(sessionId, dbSession.id);
         lines.add(
-          '- session_id=${dbSession.id.value} (database session), instance=${instance.name} '
+          '- session_id=$publicId (database session), instance=${instance.name} '
           '(instance_id=${instance.id.value}), db_type=${dbSession.dbType.name}, ${instance.desc}',
         );
       } catch (_) {
@@ -124,30 +142,46 @@ class AIDBSessionsService extends _$AIDBSessionsService {
 
   BaseQueryResult? queryResult(AISessionId sessionId, int queryId) => _repo.queryResult(sessionId, queryId);
 
-  /// Loads a completed query result as the JSON-serializable table exposed to
-  /// the run_script sandbox.
-  Future<Map<String, Object?>> getQueryResult(AISessionId sessionId, int queryId) async {
-    final result = queryResult(sessionId, queryId);
-    if (result == null) {
-      return {
-        'columns': <Map<String, Object?>>[],
-        'rows': <List<String>>[],
-        'rowCount': 0,
-      };
+  /// Loads one query result as the JSON-serializable detail exposed to the
+  /// run_script sandbox. This is also the query detail interface: it waits
+  /// briefly for an in-flight query and returns metadata, columns and rows.
+  Future<Map<String, Object?>> getQueryResult(AISessionId sessionId, String publicQueryId) async {
+    final queryId = resolveQueryId(sessionId, publicQueryId);
+    if (queryId == null) {
+      throw AIDBException(
+        'query_not_found',
+        'Unknown query: $publicQueryId. Query ids are only valid for the current app run; call queries_list to get current ids.',
+      );
     }
+    var query = queryOf(sessionId, queryId);
+    if (query.state == SQLExecuteState.init || query.state == SQLExecuteState.executing) {
+      query = await waitQuery(sessionId, queryId, timeoutMs: 25000);
+    }
+    final result = queryResult(sessionId, queryId);
     return {
+      'queryId': publicQueryId,
+      'sessionId': publicSessionId(sessionId, query.resultId.sessionId),
+      'state': query.state.name,
       'columns': [
-        for (final column in result.columns) {'name': column.name, 'type': column.dataType().name},
+        for (final column in result?.columns ?? const <BaseQueryColumn>[])
+          {'name': column.name, 'type': column.dataType().name},
       ],
       'rows': [
-        for (final row in result.rows) [for (final value in row.values) value.getString() ?? ''],
+        for (final row in result?.rows ?? const <QueryResultRow>[])
+          [for (final value in row.values) value.getString() ?? ''],
       ],
-      'rowCount': result.rows.length,
+      'rowCount': result?.rows.length ?? 0,
+      if (result != null) 'affectedRows': result.affectedRows.toString(),
     };
   }
 
   void cancelQuery(AISessionId sessionId, int queryId) {
     _repoFor(sessionId).cancelQuery(sessionId, queryId);
+    _notify();
+  }
+
+  void cancelQueries(AISessionId sessionId) {
+    _repo.cancelQueries(sessionId);
     _notify();
   }
 

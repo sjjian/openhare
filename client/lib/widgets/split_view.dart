@@ -86,6 +86,7 @@ class SplitView extends StatefulWidget {
 
 class _SplitViewState extends State<SplitView> {
   bool _isDragging = false; // 是否正在拖拽，用于控制 IgnorePointer
+  bool _isHovering = false;
 
   bool get _isHorizontal => widget.axis == Axis.horizontal;
 
@@ -131,24 +132,34 @@ class _SplitViewState extends State<SplitView> {
                 ),
               ),
             );
+            final colorScheme = Theme.of(context).colorScheme;
+            final highlighted = _isDragging || _isHovering;
             final divider = RepaintBoundary(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque, // 阻止事件穿透到底层
-                onPanStart: (details) => _onPanStart(),
-                onPanUpdate: (details) => _onPanUpdate(totalSize, details),
-                onPanEnd: (details) => _onPanEnd(),
-                child: SizedBox(
-                  width: _isHorizontal ? dividerThickness : double.infinity,
-                  height: _isHorizontal ? double.infinity : dividerThickness,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      _isHorizontal ? const PixelVerticalDivider() : const PixelDivider(),
-                      MouseRegion(
-                        cursor: _isHorizontal ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
-                        child: const SizedBox.expand(),
+              child: MouseRegion(
+                cursor: _isHorizontal ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
+                onEnter: (_) => setState(() => _isHovering = true),
+                onExit: (_) => setState(() => _isHovering = false),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque, // 阻止事件穿透到底层
+                  onPanStart: (details) => _onPanStart(),
+                  onPanUpdate: (details) => _onPanUpdate(totalSize, details),
+                  onPanEnd: (details) => _onPanEnd(),
+                  onPanCancel: () {
+                    if (_isDragging) setState(() => _isDragging = false);
+                  },
+                  child: SizedBox(
+                    width: _isHorizontal ? dividerThickness : double.infinity,
+                    height: _isHorizontal ? double.infinity : dividerThickness,
+                    child: ColoredBox(
+                      color: highlighted
+                          ? colorScheme.primary.withValues(alpha: _isDragging ? 0.18 : 0.08)
+                          : Colors.transparent,
+                      child: Center(
+                        child: _isHorizontal
+                            ? PixelVerticalDivider(color: highlighted ? colorScheme.primary : null)
+                            : PixelDivider(color: highlighted ? colorScheme.primary : null),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

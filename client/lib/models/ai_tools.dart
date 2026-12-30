@@ -58,7 +58,6 @@ abstract class RunScriptToolOutputModel with _$RunScriptToolOutputModel {
   @JsonSerializable(explicitToJson: true)
   const factory RunScriptToolOutputModel({
     required ToolResultStatus status,
-    @Default('') String source,
     @JsonKey(includeIfNull: false) Object? value,
     @JsonKey(includeIfNull: false) String? summary,
     @JsonKey(includeIfNull: false) String? error,
@@ -75,7 +74,6 @@ abstract class ShowWidgetToolOutputModel with _$ShowWidgetToolOutputModel {
     required ToolResultStatus status,
     @JsonKey(includeIfNull: false) String? widgetId,
     @JsonKey(includeIfNull: false) String? title,
-    @JsonKey(includeIfNull: false) Map<String, Object?>? widget,
     @JsonKey(includeIfNull: false) String? summary,
     @JsonKey(includeIfNull: false) String? error,
     @JsonKey(includeIfNull: false) String? errorCode,
@@ -110,7 +108,11 @@ abstract class ShowWidgetToolInputModel with _$ShowWidgetToolInputModel {
 @freezed
 abstract class SessionsListToolInputModel with _$SessionsListToolInputModel {
   @JsonSerializable(explicitToJson: true)
-  const factory SessionsListToolInputModel() = _SessionsListToolInputModel;
+  const factory SessionsListToolInputModel({
+    Object? instance,
+    String? dbType,
+    int? limit,
+  }) = _SessionsListToolInputModel;
 
   factory SessionsListToolInputModel.fromJson(Map<String, dynamic> json) => _$SessionsListToolInputModelFromJson(json);
 }
@@ -119,7 +121,7 @@ abstract class SessionsListToolInputModel with _$SessionsListToolInputModel {
 abstract class SessionsGetToolInputModel with _$SessionsGetToolInputModel {
   @JsonSerializable(explicitToJson: true)
   const factory SessionsGetToolInputModel({
-    required int sessionId,
+    required String sessionId,
   }) = _SessionsGetToolInputModel;
 
   factory SessionsGetToolInputModel.fromJson(Map<String, dynamic> json) => _$SessionsGetToolInputModelFromJson(json);
@@ -140,7 +142,7 @@ abstract class SessionsOpenToolInputModel with _$SessionsOpenToolInputModel {
 abstract class SessionsCloseToolInputModel with _$SessionsCloseToolInputModel {
   @JsonSerializable(explicitToJson: true)
   const factory SessionsCloseToolInputModel({
-    required int sessionId,
+    required String sessionId,
   }) = _SessionsCloseToolInputModel;
 
   factory SessionsCloseToolInputModel.fromJson(Map<String, dynamic> json) =>
@@ -151,7 +153,7 @@ abstract class SessionsCloseToolInputModel with _$SessionsCloseToolInputModel {
 abstract class SessionsSetSchemaToolInputModel with _$SessionsSetSchemaToolInputModel {
   @JsonSerializable(explicitToJson: true)
   const factory SessionsSetSchemaToolInputModel({
-    required int sessionId,
+    required String sessionId,
     required String schema,
   }) = _SessionsSetSchemaToolInputModel;
 
@@ -160,46 +162,10 @@ abstract class SessionsSetSchemaToolInputModel with _$SessionsSetSchemaToolInput
 }
 
 @freezed
-abstract class SessionsListSchemasToolInputModel with _$SessionsListSchemasToolInputModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory SessionsListSchemasToolInputModel({
-    required int sessionId,
-  }) = _SessionsListSchemasToolInputModel;
-
-  factory SessionsListSchemasToolInputModel.fromJson(Map<String, dynamic> json) =>
-      _$SessionsListSchemasToolInputModelFromJson(json);
-}
-
-@freezed
-abstract class SessionsListTablesToolInputModel with _$SessionsListTablesToolInputModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory SessionsListTablesToolInputModel({
-    required int sessionId,
-    String? schema,
-  }) = _SessionsListTablesToolInputModel;
-
-  factory SessionsListTablesToolInputModel.fromJson(Map<String, dynamic> json) =>
-      _$SessionsListTablesToolInputModelFromJson(json);
-}
-
-@freezed
-abstract class SessionsListColumnsToolInputModel with _$SessionsListColumnsToolInputModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory SessionsListColumnsToolInputModel({
-    required int sessionId,
-    required String table,
-    String? schema,
-  }) = _SessionsListColumnsToolInputModel;
-
-  factory SessionsListColumnsToolInputModel.fromJson(Map<String, dynamic> json) =>
-      _$SessionsListColumnsToolInputModelFromJson(json);
-}
-
-@freezed
 abstract class QueriesRunToolInputModel with _$QueriesRunToolInputModel {
   @JsonSerializable(explicitToJson: true)
   const factory QueriesRunToolInputModel({
-    required int sessionId,
+    required String sessionId,
     required String sql,
   }) = _QueriesRunToolInputModel;
 
@@ -207,43 +173,12 @@ abstract class QueriesRunToolInputModel with _$QueriesRunToolInputModel {
 }
 
 @freezed
-abstract class QueriesStatusToolInputModel with _$QueriesStatusToolInputModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory QueriesStatusToolInputModel({
-    required int queryId,
-  }) = _QueriesStatusToolInputModel;
-
-  factory QueriesStatusToolInputModel.fromJson(Map<String, dynamic> json) =>
-      _$QueriesStatusToolInputModelFromJson(json);
-}
-
-@freezed
-abstract class QueriesWaitToolInputModel with _$QueriesWaitToolInputModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory QueriesWaitToolInputModel({
-    required int queryId,
-    int? timeoutMs,
-  }) = _QueriesWaitToolInputModel;
-
-  factory QueriesWaitToolInputModel.fromJson(Map<String, dynamic> json) => _$QueriesWaitToolInputModelFromJson(json);
-}
-
-@freezed
-abstract class QueriesCancelToolInputModel with _$QueriesCancelToolInputModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory QueriesCancelToolInputModel({
-    required int queryId,
-  }) = _QueriesCancelToolInputModel;
-
-  factory QueriesCancelToolInputModel.fromJson(Map<String, dynamic> json) =>
-      _$QueriesCancelToolInputModelFromJson(json);
-}
-
-@freezed
 abstract class QueriesListToolInputModel with _$QueriesListToolInputModel {
   @JsonSerializable(explicitToJson: true)
   const factory QueriesListToolInputModel({
-    int? sessionId,
+    String? sessionId,
+    String? state,
+    int? limit,
   }) = _QueriesListToolInputModel;
 
   factory QueriesListToolInputModel.fromJson(Map<String, dynamic> json) => _$QueriesListToolInputModelFromJson(json);
@@ -252,7 +187,11 @@ abstract class QueriesListToolInputModel with _$QueriesListToolInputModel {
 @freezed
 abstract class InstancesListToolInputModel with _$InstancesListToolInputModel {
   @JsonSerializable(explicitToJson: true)
-  const factory InstancesListToolInputModel() = _InstancesListToolInputModel;
+  const factory InstancesListToolInputModel({
+    String? query,
+    String? dbType,
+    int? limit,
+  }) = _InstancesListToolInputModel;
 
   factory InstancesListToolInputModel.fromJson(Map<String, dynamic> json) =>
       _$InstancesListToolInputModelFromJson(json);
@@ -266,17 +205,6 @@ abstract class InstancesGetToolInputModel with _$InstancesGetToolInputModel {
   }) = _InstancesGetToolInputModel;
 
   factory InstancesGetToolInputModel.fromJson(Map<String, dynamic> json) => _$InstancesGetToolInputModelFromJson(json);
-}
-
-@freezed
-abstract class InstancesRefreshMetadataToolInputModel with _$InstancesRefreshMetadataToolInputModel {
-  @JsonSerializable(explicitToJson: true)
-  const factory InstancesRefreshMetadataToolInputModel({
-    Object? id,
-  }) = _InstancesRefreshMetadataToolInputModel;
-
-  factory InstancesRefreshMetadataToolInputModel.fromJson(Map<String, dynamic> json) =>
-      _$InstancesRefreshMetadataToolInputModelFromJson(json);
 }
 
 @freezed

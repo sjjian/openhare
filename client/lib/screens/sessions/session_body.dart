@@ -1,5 +1,4 @@
 import 'package:client/models/sessions.dart';
-import 'package:client/screens/sessions/session_drawer_sql_result.dart';
 import 'package:client/screens/sessions/session_drawer_metadata.dart';
 import 'package:client/screens/sessions/session_operation_bar.dart';
 import 'package:client/screens/sessions/session_sql_editor.dart';
@@ -19,35 +18,30 @@ class SessionBodyPage extends ConsumerWidget {
     SessionDrawerModel sessionDrawer = ref.watch(sessionDrawerProvider);
     SessionController sessionController = ref.watch(selectedSessionControllerProvider);
 
-    return Column(
-      children: [
-        SessionOpBar(codeController: sessionController.sqlEditorController),
-        const PixelDivider(),
-        Expanded(
-          child: Container(
-            alignment: Alignment.topLeft,
+    return SplitView(
+      controller: sessionController.rightSidebarSplitViewCtrl,
+      showSecond: sessionDrawer.isRightPageOpen,
+      second: const SessionDrawerMetadata(),
+      first: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SessionOpBar(codeController: sessionController.sqlEditorController),
+          const PixelDivider(),
+          Expanded(
             child: SplitView(
-              controller: sessionController.rightSidebarSplitViewCtrl,
-              showSecond: sessionDrawer.isRightPageOpen,
-              second: switch (sessionDrawer.drawerPage) {
-                DrawerPage.metadataTree => const SessionDrawerMetadata(),
-                DrawerPage.sqlResult => const SessionDrawerSqlResult(),
-              },
-              first: SplitView(
-                controller: sessionController.editorResultSplitViewCtrl,
-                axis: Axis.vertical,
-                second: const SqlResultTables(),
-                first: SQLEditor(
-                  key: ValueKey(sessionController.sqlEditorController),
-                  codeController: sessionController.sqlEditorController,
-                  scrollController: sessionController.sqlEditorScrollController,
-                  horizontalScrollController: sessionController.sqlEditorHorizontalScrollController,
-                ),
+              controller: sessionController.editorResultSplitViewCtrl,
+              axis: Axis.vertical,
+              second: const SqlResultTables(),
+              first: SQLEditor(
+                key: ValueKey(sessionController.sqlEditorController),
+                codeController: sessionController.sqlEditorController,
+                scrollController: sessionController.sqlEditorScrollController,
+                horizontalScrollController: sessionController.sqlEditorHorizontalScrollController,
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
